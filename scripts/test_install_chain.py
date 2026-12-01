@@ -10,6 +10,7 @@ import ast
 import builtins
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -374,6 +375,70 @@ def test_vendor_path_injection() -> None:
                 pass
 
 
+def _cmd_exec_params(command: str) -> str:
+    """Match installer/MayaAgent.iss CmdExecParams."""
+    return '/S /C "' + command + '"'
+
+
+def _createprocess_cmd(params: str) -> subprocess.CompletedProcess:
+    """Launch cmd.exe the way Inno Exec does: one exact command line, no shell re-quote."""
+    comspec = os.environ.get("COMSPEC") or r"C:\Windows\System32\cmd.exe"
+    line = f'"{comspec}" {params}'
+    return subprocess.run(line, capture_output=True, text=True, shell=False)
+
+
+def test_inno_cmd_quote_wrapping() -> None:
+    """cmd /C drops the first and last quote. The installer must wrap past that."""
+    iss = (ROOT / "installer" / "MayaAgent.iss").read_text(encoding="utf-8")
+    if "function CmdExecParams" not in iss:
+        _fail("MayaAgent.iss", "missing CmdExecParams")
+    if "Result := '/S /C \"' + Command + '\"';" not in iss:
+        _fail("MayaAgent.iss", "CmdExecParams is not the extra-quote wrap")
+    if "'/C ' + Cmd" in iss or "'/C ' + Command" in iss:
+        _fail("MayaAgent.iss", "raw /C launch is still present")
+    if iss.count("ExecCmd(") < 2:
+        _fail("MayaAgent.iss", "install and uninstall must both call ExecCmd")
+    if os.name != "nt":
+        _ok("inno cmd quoting (script check only)")
+        return
+
+    with tempfile.TemporaryDirectory(prefix="Maya Agent ") as tmp:
+        root = Path(tmp)
+        bat = root / "probe.bat"
+        marker = root / "probe_out.txt"
+        log_path = root / "install_engine.log"
+        cache = root / "vendor_cache"
+        cache.mkdir()
+        bat.write_text(
+            "@echo off\r\n"
+            "setlocal DisableDelayedExpansion\r\n"
+            f'> "{marker}" echo ARGS=%*\r\n'
+            "exit /b 42\r\n",
+            encoding="utf-8",
+        )
+        command = (
+            f'"{bat}" --log-file "{log_path}" --vendor-cache "{cache}"'
+        )
+        broken = _createprocess_cmd("/C " + command)
+        if broken.returncode == 42 or marker.exists():
+            _fail(
+                "cmd quote stripping",
+                f"unwrapped /C unexpectedly ran the bat (code {broken.returncode})",
+            )
+        fixed = _createprocess_cmd(_cmd_exec_params(command))
+        if fixed.returncode != 42:
+            _fail(
+                "cmd quote wrapping",
+                f"code={fixed.returncode} stderr={fixed.stderr!r} stdout={fixed.stdout!r}",
+            )
+        text = marker.read_text(encoding="utf-8", errors="replace")
+        if str(log_path) not in text or str(cache) not in text:
+            _fail("cmd quote wrapping", f"args lost: {text!r}")
+        if "Maya Agent" not in text:
+            _fail("cmd quote wrapping", f"spaced path lost: {text!r}")
+    _ok("inno cmd /S /C quote wrapping")
+
+
 def test_smoke_config_tools() -> None:
     from maya_agent.utils.config import get_config
     from maya_agent.tools.registry import ensure_tools_loaded, tool_specs
@@ -392,6 +457,7 @@ def main() -> int:
     test_default_config_json()
     test_install_modules_syntax()
     test_install_dragdrop_mel()
+    test_inno_cmd_quote_wrapping()
     test_maya_discover()
     test_version_single_source()
     test_maya_abi()

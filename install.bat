@@ -103,57 +103,13 @@ goto :END_OK
 
 :RESOLVE_PY
 set "PYEXE="
-REM 1) mayapy from env roots / common install paths (no system Python needed)
-call :FIND_MAYAPY_DIRECT
-REM 2) specific version if user passed one
-if /I not "%TARGET_VER%"=="" if /I not "%TARGET_VER%"=="all" (
-  if not defined PYEXE call :FIND_MAYAPY_FOR %TARGET_VER%
-)
-REM 3) system python / py launcher
+REM Registry + common paths. Shared with installer\run_engine.bat.
+call "%~dp0scripts\find_mayapy.bat" %TARGET_VER%
 if not defined PYEXE where python >nul 2>&1 && for /f "delims=" %%P in ('where python') do (
   if not defined PYEXE set "PYEXE=%%P"
 )
 if not defined PYEXE (
   where py >nul 2>&1 && set "PYEXE=py -3"
-)
-goto :EOF
-
-
-:FIND_MAYAPY_DIRECT
-if defined MAYA_AGENT_MAYAPY_ROOTS (
-  for %%R in ("%MAYA_AGENT_MAYAPY_ROOTS:;=" "%") do (
-    if not defined PYEXE if exist "%%~R\bin\mayapy.exe" set "PYEXE=%%~R\bin\mayapy.exe"
-    if not defined PYEXE if exist "%%~R\mayapy.exe" set "PYEXE=%%~R\mayapy.exe"
-  )
-)
-for %%V in (2026 2025 2024 2023 2022 2020) do (
-  if not defined PYEXE call :FIND_MAYAPY_FOR %%V
-)
-goto :EOF
-
-
-:FIND_MAYAPY_FOR
-set "V=%~1"
-if defined PYEXE goto :EOF
-if exist "%ProgramFiles%\Autodesk\Maya%V%\bin\mayapy.exe" (
-  set "PYEXE=%ProgramFiles%\Autodesk\Maya%V%\bin\mayapy.exe"
-  goto :EOF
-)
-if exist "%ProgramFiles(x86)%\Autodesk\Maya%V%\bin\mayapy.exe" (
-  set "PYEXE=%ProgramFiles(x86)%\Autodesk\Maya%V%\bin\mayapy.exe"
-  goto :EOF
-)
-if exist "C:\Program Files\Autodesk\Maya%V%\bin\mayapy.exe" (
-  set "PYEXE=C:\Program Files\Autodesk\Maya%V%\bin\mayapy.exe"
-  goto :EOF
-)
-if exist "D:\Program Files\Autodesk\Maya%V%\bin\mayapy.exe" (
-  set "PYEXE=D:\Program Files\Autodesk\Maya%V%\bin\mayapy.exe"
-  goto :EOF
-)
-if exist "D:\LAS\LAD\Maya\Program\%V%\Maya%V%\bin\mayapy.exe" (
-  set "PYEXE=D:\LAS\LAD\Maya\Program\%V%\Maya%V%\bin\mayapy.exe"
-  goto :EOF
 )
 goto :EOF
 

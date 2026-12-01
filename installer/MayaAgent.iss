@@ -190,11 +190,43 @@ begin
   SaveStringToFile(Path, S + #13#10, False);
 end;
 
+{ cmd.exe /S /C strips the first and the last quote of everything after /C
+  whenever that text starts with a quote. Launching
+    /C "C:\Program Files\App\run.bat" --log "C:\Program Files\App\log"
+  becomes the illegal
+    C:\Program Files\App\run.bat" --log "C:\Program Files\App\log
+  and cmd exits 1 before the batch file starts (no install_engine.log).
+  Wrap the real command in one extra pair so stripping restores it:
+    /S /C ""C:\Program Files\App\run.bat" --log "C:\Program Files\App\log""
+  /S forces that strip rule, including the single-quoted-path case.
+  scripts/test_install_chain.py::test_inno_cmd_quote_wrapping locks this. }
+function CmdExecParams(const Command: string): string;
+begin
+  Result := '/S /C "' + Command + '"';
+end;
+
+function ExecCmd(const Command, WorkingDir: string; var ResultCode: Integer): Boolean;
+var
+  Params: string;
+begin
+  Params := CmdExecParams(Command);
+  Log('Running: ' + Params);
+  Result := Exec(
+    ExpandConstant('{cmd}'),
+    Params,
+    WorkingDir,
+    SW_SHOW,
+    ewWaitUntilTerminated,
+    ResultCode
+  );
+end;
+
 function RunEngine(const ExtraArgs: string): Boolean;
 var
   ResultCode: Integer;
-  Cmd, LogFile, VerFile, CacheArg: string;
+  Command, LogFile, VerFile, CacheArg: string;
 begin
+  ResultCode := -1;
   VerFile := ExpandConstant('{app}\unins_versions.txt');
   LogFile := ExpandConstant('{app}\install_engine.log');
   WriteVersionsFile(VerFile, SelectedVersions);
@@ -203,20 +235,15 @@ begin
   if DirExists(ExpandConstant('{app}\vendor_cache')) then
     CacheArg := ' --vendor-cache "' + ExpandConstant('{app}\vendor_cache') + '"';
 
-  Cmd := '"' + ExpandConstant('{app}\installer\run_engine.bat') + '"' +
-         ' --versions-from-file "' + VerFile + '"' +
-         ' --log-file "' + LogFile + '"' +
-         CacheArg + ' ' + ExtraArgs;
+  Command := '"' + ExpandConstant('{app}\installer\run_engine.bat') + '"' +
+             ' --versions-from-file "' + VerFile + '"' +
+             ' --log-file "' + LogFile + '"';
+  if CacheArg <> '' then
+    Command := Command + CacheArg;
+  if Trim(ExtraArgs) <> '' then
+    Command := Command + ' ' + Trim(ExtraArgs);
 
-  Log('Running: ' + Cmd);
-  Result := Exec(
-    ExpandConstant('{cmd}'),
-    '/C ' + Cmd,
-    ExpandConstant('{app}'),
-    SW_SHOW,
-    ewWaitUntilTerminated,
-    ResultCode
-  );
+  Result := ExecCmd(Command, ExpandConstant('{app}'), ResultCode);
   if not Result then
   begin
     MsgBox('Failed to launch install engine.', mbError, MB_OK);
@@ -247,22 +274,26 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ResultCode: Integer;
-  VerFile, Cmd: string;
+  VerFile, Command: string;
+  Launched: Boolean;
 begin
   if CurUninstallStep = usUninstall then
   begin
+    ResultCode := -1;
     VerFile := ExpandConstant('{app}\unins_versions.txt');
-    Cmd := '"' + ExpandConstant('{app}\installer\run_engine.bat') + '" --uninstall';
+    Command := '"' + ExpandConstant('{app}\installer\run_engine.bat') + '" --uninstall';
     if FileExists(VerFile) then
-      Cmd := Cmd + ' --versions-from-file "' + VerFile + '"';
-    Exec(
-      ExpandConstant('{cmd}'),
-      '/C ' + Cmd,
-      ExpandConstant('{app}'),
-      SW_SHOW,
-      ewWaitUntilTerminated,
-      ResultCode
-    );
+      Command := Command + ' --versions-from-file "' + VerFile + '"';
+    Launched := ExecCmd(Command, ExpandConstant('{app}'), ResultCode);
+    if not Launched then
+      MsgBox('Failed to launch uninstall engine.', mbError, MB_OK)
+    else if ResultCode <> 0 then
+      MsgBox(
+        'Uninstall engine finished with code ' + IntToStr(ResultCode) + '.' + #13#10 +
+        'Maya hooks may still be present. See install_engine.log in the install folder.',
+        mbInformation,
+        MB_OK
+      );
   end;
 end;
 
