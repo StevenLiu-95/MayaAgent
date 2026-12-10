@@ -18,6 +18,7 @@ renders/
 *.log
 .idea/
 .vscode/
+.cursor/
 *.pyc
 .DS_Store
 Thumbs.db
