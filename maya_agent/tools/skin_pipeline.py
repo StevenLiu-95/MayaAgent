@@ -232,6 +232,7 @@ def _clean_node_types(
 
 @tool(
     name="list_skinned_meshes",
+    readonly=True,
     description=(
         "列出场景中带 skinCluster 的网格 transform（长名、skinCluster、影响骨骼数）。"
         "移除绑定/烘焙静态模型前建议先调用。"

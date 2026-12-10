@@ -180,6 +180,7 @@ def sew_uv_edges(
 
 @tool(
     name="get_uv_info",
+    readonly=True,
     description=(
         "查询 UV 壳数量、UV 点数、每壳 bbox/面积采样与是否出 0–1。"
         "决策切缝或 Layout 前先调用；不修改场景。"
@@ -529,6 +530,7 @@ def set_texel_density(
 
 @tool(
     name="check_uv_quality",
+    readonly=True,
     description=(
         "检测 UV 质量：疑似重叠、翻转面、零面积、出 0–1、shell 数。"
         "展开/Layout 后应调用；根据 issues 决定是否补切或重排。"
@@ -567,6 +569,7 @@ def check_uv_quality(name: str = "", max_faces: int = 12000) -> ToolResult:
 
 @tool(
     name="check_uv_overlaps",
+    readonly=True,
     description=(
         "兼容旧名：转发到 check_uv_quality（真实重叠/翻转检测）。"
         "新对话请直接用 check_uv_quality。"
@@ -580,6 +583,7 @@ def check_uv_overlaps(name: str = "") -> ToolResult:
 
 @tool(
     name="preflight_uv",
+    readonly=True,
     description=(
         "UV 预检：非流形边/点、shell/面数；apply_cleanup=true 时焊点+polyCleanup+删历史。"
         "展开前若怀疑网格脏，先调本工具；一键流程 prepare_game_uv 默认已含清理。"
@@ -773,6 +777,7 @@ def prepare_game_uv(
 
 @tool(
     name="capture_uv_layout",
+    readonly=True,
     description=(
         "截取/导出 UV 布局线框图（非模型视口）。"
         "用于视觉确认岛排布、重叠、出界；展开或 Layout 后应调用。"

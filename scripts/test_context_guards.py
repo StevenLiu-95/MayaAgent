@@ -170,6 +170,7 @@ def test_loop_guard_dedup_and_fuse():
         handler=_h,
         category="scene",
         destructive=False,
+        readonly=True,
     )
 
     g = TurnLoopGuard(enabled=True, consecutive_limit=3, dedup_readonly=True)

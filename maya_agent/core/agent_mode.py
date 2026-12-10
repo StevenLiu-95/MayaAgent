@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable, List, Optional, Sequence
+from typing import Any, Iterable, List, Optional
 
 # Public mode strings used by UI / config / MCP.
 MODE_AGENT = "agent"
@@ -23,104 +23,6 @@ ALL_MODES = frozenset(
 
 # UI-facing modes (combo box).
 UI_MODES = (MODE_AGENT, MODE_ASK, MODE_PLAN)
-
-# Name prefixes treated as read-only for Ask / Plan planning.
-_ASK_NAME_PREFIXES = (
-    "get_",
-    "list_",
-    "check_",
-    "preflight_",
-    "describe_",
-    "lookup_",
-    "search_",
-    "capture_",
-    "read_",
-    "web_search",
-    "fetch_",
-    "generate_chart",
-    "verify_",
-    "path_info",
-)
-
-# Exact names allowed in Ask even if prefixes miss them.
-_ASK_EXACT = frozenset(
-    {
-        "path_info",
-        "get_workspace_info",
-        "adv_rig_status",
-        "meshy_balance",
-        "meshy_get_task",
-        "tripo_balance",
-        "tripo_get_task",
-        "tripo_list_tasks",
-        "hunyuan_test_connection",
-        "hunyuan_get_job",
-        "hunyuan_list_profile_templates",
-        "hunyuan_list_motions",
-        "list_skeleton_templates",
-    }
-)
-
-# Cloud / write-heavy categories: only exact allowlist query tools may pass.
-_CLOUD_CATEGORIES = frozenset({"meshy", "tripo", "hunyuan"})
-
-# Categories that never appear in Ask / Plan planning (even if not destructive).
-_ASK_DENY_CATEGORIES = frozenset({"scripting"})
-
-# Name prefixes always denied in Ask / Plan planning.
-_ASK_DENY_PREFIXES = (
-    "execute_",
-    "write_",
-    "delete_",
-    "create_",
-    "export_",
-    "import_",
-    "save_",
-    "open_",
-    "bind_",
-    "unbind_",
-    "set_",
-    "assign_",
-    "bake_",
-    "copy_animation",
-    "playblast",
-    "auto_rig",
-    "adv_auto",
-    "adv_build",
-    "adv_bind",
-    "adv_create",
-    "adv_set",
-    "adv_import",
-    "adv_next",
-    "meshy_text",
-    "meshy_image",
-    "meshy_multi",
-    "meshy_retexture",
-    "meshy_remesh",
-    "meshy_rig",
-    "meshy_animate",
-    "meshy_download",
-    "meshy_import",
-    "tripo_text",
-    "tripo_image",
-    "tripo_multiview",
-    "tripo_texture",
-    "tripo_convert",
-    "tripo_download",
-    "tripo_import",
-    "tripo_rig",
-    "tripo_animate",
-    "hunyuan_text",
-    "hunyuan_image",
-    "hunyuan_multi",
-    "hunyuan_texture",
-    "hunyuan_submit",
-    "hunyuan_download",
-    "hunyuan_import",
-    "hunyuan_reduce",
-    "hunyuan_rig",
-    "hunyuan_animate",
-)
 
 _PLAN_ONLY_CREATE = "create_plan"
 _PLAN_ONLY_UPDATE = "update_plan_step"
@@ -152,31 +54,9 @@ def ui_mode_from_internal(mode: Optional[str]) -> str:
     return MODE_AGENT
 
 
-def _name_allowed_ask(name: str) -> bool:
-    if name in (_PLAN_ONLY_CREATE, _PLAN_ONLY_UPDATE):
-        return False
-    if name in _ASK_EXACT:
-        return True
-    for deny in _ASK_DENY_PREFIXES:
-        if name.startswith(deny) or name == deny:
-            return False
-    for prefix in _ASK_NAME_PREFIXES:
-        if name.startswith(prefix) or name == prefix:
-            return True
-    return False
-
-
 def is_readonly_tool(reg: Any) -> bool:
-    """Heuristic: whether a RegisteredTool is safe for Ask mode."""
-    name = getattr(reg, "name", "") or ""
-    if getattr(reg, "destructive", False):
-        return False
-    category = getattr(reg, "category", "") or ""
-    if category in _ASK_DENY_CATEGORIES:
-        return False
-    if category in _CLOUD_CATEGORIES:
-        return name in _ASK_EXACT
-    return _name_allowed_ask(name)
+    """True when the tool declares it does not mutate scene, files, or jobs."""
+    return bool(getattr(reg, "readonly", False))
 
 
 def is_tool_allowed(reg: Any, mode: Optional[str]) -> bool:
@@ -212,7 +92,7 @@ def is_tool_allowed(reg: Any, mode: Optional[str]) -> bool:
 
 
 def filter_tools_for_mode(tools: Iterable[Any], mode: Optional[str]) -> List[Any]:
-    """Filter RegisteredTool (or any object with name/destructive/category)."""
+    """Filter RegisteredTool (or any object with name/readonly)."""
     return [t for t in tools if is_tool_allowed(t, mode)]
 
 

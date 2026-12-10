@@ -316,6 +316,7 @@ def assign_material(shader: str, objects: Optional[List[str]] = None) -> ToolRes
 
 @tool(
     name="describe_material_attrs",
+    readonly=True,
     description=(
         "查询材质逻辑属性→实际 Maya 属性名映射（color/metalness/roughness 等）。"
         "可指定已有 shader，或只查 shader_type 的参考表（不依赖场景节点）。"
@@ -449,6 +450,7 @@ def assign_texture(shader: str, file_path: str, attribute: str = "auto") -> Tool
 
 @tool(
     name="list_materials",
+    readonly=True,
     description="列出场景中的材质与 shading group。",
     parameters=obj_schema({}),
     category="materials",

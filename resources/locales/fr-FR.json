@@ -262,6 +262,8 @@
   "settings.ui_scale_tip": "Scale fonts, buttons, and spacing (100% = default)",
   "tools.hint": "Double-click a tool name to insert it into the chat input.",
   "tools.category": "Category: {category}",
+  "tools.access_readonly": "Accès : lecture seule",
+  "tools.access_writable": "Accès : écriture",
   "tools.params": "Parameters:",
   "help.blurb": "An AI assistant for Maya game pipelines. Drive modeling, UVs, rigging, animation, materials, lighting, and export with natural language. Works with major LLMs; Maya 2020–2026 (PySide2 / PySide6).",
   "help.meta": "{tools} built-in tools · {categories} categories · {providers} LLM providers · {languages} UI languages",

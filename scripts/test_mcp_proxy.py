@@ -181,8 +181,53 @@ def test_bridge_client_against_fake() -> None:
     _ok("bridge_client_against_fake")
 
 
+def test_readonly_hint_mapping() -> None:
+    import maya_mcp as mcp_mod
+    from maya_agent.bridge.protocol import tool_spec_to_bridge_dict
+    from maya_agent.llm.base import ToolSpec
+    from mcp.types import Tool, ToolAnnotations
+
+    assert mcp_mod.mcp_annotations_payload(True) == {"readOnlyHint": True}
+    assert mcp_mod.mcp_annotations_payload(False) == {"readOnlyHint": False}
+    assert mcp_mod.read_only_from_bridge_tool({"name": "get_scene_info"}) is False
+    assert mcp_mod.read_only_from_bridge_tool({"readonly": True}) is True
+
+    row = tool_spec_to_bridge_dict(
+        ToolSpec(
+            name="get_scene_info",
+            description="query",
+            parameters={"type": "object", "properties": {}},
+            readonly=True,
+        )
+    )
+    assert row["readonly"] is True
+    openai = ToolSpec(
+        name="create_primitive",
+        description="create",
+        parameters={"type": "object", "properties": {}},
+        readonly=False,
+    ).to_openai()
+    assert "readonly" not in openai["function"]
+
+    tool = Tool(
+        name="get_scene_info",
+        description="query",
+        inputSchema={"type": "object", "properties": {}},
+        annotations=ToolAnnotations(**mcp_mod.mcp_annotations_payload(True)),
+    )
+    dumped = tool.model_dump(exclude_none=True)
+    assert dumped["annotations"]["readOnlyHint"] is True
+    _ok("readonly_hint_mapping")
+
+
 def main() -> None:
     print("test_mcp_proxy")
+    try:
+        import mcp.types  # noqa: F401
+    except ImportError:
+        print("  SKIP  mcp not installed (pip install -r requirements-mcp.txt)")
+    else:
+        test_readonly_hint_mapping()
     # Prefer httpx; BridgeClient requires it
     try:
         import httpx  # noqa: F401

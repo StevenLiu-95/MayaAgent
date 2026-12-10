@@ -12,6 +12,10 @@ metadata:
 
 `read_skill` 后激活 `meshy` 工具包。传权/对齐常需再 `activate_tool_pack("rigging")` 与 `export`。
 
+接口为 Meshy API v2。文生 3D 用 `meshy_text_to_3d` **一次调用**（不要传 `mode`）；带贴图时工具会默认 `texture_model=meshy-7`。`mode=preview|refine` 只用于旧两步任务。
+
+改形（`meshy_model_edit`）、文/视频生动作、文生图/图生图、打印修复/拆件/多色、浮雕都会扣额度。执行前查 `meshy_balance`，向用户说明消耗并得到确认后再提交。打印检查 `meshy_print_analyze` 免费。绑骨前可用 `meshy_rig_check`（约 1 credit）。
+
 ## 绑骨导入流程
 
 正确流程：`export_fbx(embed_textures=true)` → `meshy_convert` 成 GLB → `meshy_rig` → `meshy_import_to_maya`。

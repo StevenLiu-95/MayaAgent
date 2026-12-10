@@ -254,6 +254,7 @@ def _draw_chart(
 
 @tool(
     name="generate_chart",
+    readonly=True,
     description=(
         "根据数值数据生成专业图表 PNG（折线/柱状/箱线/散点/直方图/饼图），"
         "写入临时目录并附带图像。数据分析、对比、分布展示时优先使用本工具，"

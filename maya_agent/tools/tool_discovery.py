@@ -22,6 +22,7 @@ def _router_mode_vision():
 
 @tool(
     name="list_tool_categories",
+    readonly=True,
     description=(
         "List tool categories available under the current mode/availability gates, "
         "with tool counts and whether each pack is already activated. "
@@ -43,6 +44,7 @@ def list_tool_categories() -> ToolResult:
 
 @tool(
     name="search_tools",
+    readonly=True,
     description=(
         "Search registered tools by keyword against name, description, and category. "
         "Returns Top-K matches; does not activate them. "
@@ -84,6 +86,7 @@ def search_tools(query: str, top_k: Optional[int] = None) -> ToolResult:
 
 @tool(
     name="activate_tool_pack",
+    readonly=True,
     description=(
         "Activate all tools in a category pack for the rest of this agent turn "
         "(layered exposure). Use list_tool_categories or search_tools to find "
@@ -123,6 +126,7 @@ def activate_tool_pack(category: str) -> ToolResult:
 
 @tool(
     name="activate_tools",
+    readonly=True,
     description=(
         "Activate specific tool names for the rest of this agent turn "
         "(layered exposure). Prefer activate_tool_pack for whole categories."

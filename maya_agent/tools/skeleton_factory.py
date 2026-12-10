@@ -98,6 +98,7 @@ def _kwargs(
 
 @tool(
     name="list_skeleton_templates",
+    readonly=True,
     description=(
         "列出可用的原生骨架模板（不依赖 AdvancedSkeleton）。"
         "available=true 的可用 create_skeleton_<id> 创建。"

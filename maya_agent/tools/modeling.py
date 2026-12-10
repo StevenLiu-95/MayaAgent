@@ -1034,6 +1034,7 @@ def freeze_transform(
 
 @tool(
     name="get_mesh_stats",
+    readonly=True,
     description=(
         "获取网格拓扑统计（顶点/边/面/三角/UV）以及世界包围盒 bbox/size/center。"
         "支持传组名或层级：自动向下聚合所有 mesh shape。"
@@ -1114,6 +1115,7 @@ def get_mesh_stats(name: str = "", aggregate: bool = True) -> ToolResult:
 
 @tool(
     name="check_meshes",
+    readonly=True,
     description=(
         "网格质量体检：非流形边/顶点、孔洞边、层叠面、零面积面；"
         "并报告锁定顶点法线与硬边比例（着色异常时可据此调用 edit_mesh_normals unlock_soften）。"

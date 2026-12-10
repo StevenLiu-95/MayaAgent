@@ -1416,6 +1416,7 @@ def tripo_retarget(
 
 @tool(
     name="tripo_list_animations",
+    readonly=True,
     description="列出 Tripo 文档中的预设动画 ID（静态列表，供 tripo_retarget 使用）。",
     parameters=obj_schema({}),
     category="tripo",
@@ -1458,6 +1459,7 @@ def tripo_upload_file(path: str) -> ToolResult:
 
 @tool(
     name="tripo_get_task",
+    readonly=True,
     description="查询 Tripo 任务状态与结果摘要（统一 GET /tasks/{id}）。",
     parameters=obj_schema(
         {"task_id": {"type": "string"}},
@@ -1480,6 +1482,7 @@ def tripo_get_task(task_id: str) -> ToolResult:
 
 @tool(
     name="tripo_wait_task",
+    readonly=True,
     description=(
         "轮询等待 Tripo 任务至终态。成功后可 tripo_import_to_maya / tripo_download。"
         "超时用 timeout（秒）；也接受 wait_timeout 别名。"
@@ -1533,6 +1536,7 @@ def tripo_wait_task(
 
 @tool(
     name="tripo_list_tasks",
+    readonly=True,
     description="批量查询 Tripo 任务（POST /tasks/list）。可选传入官方文档支持的过滤字段。",
     parameters=obj_schema(
         {
@@ -1881,6 +1885,7 @@ def tripo_import_to_maya(
 
 @tool(
     name="tripo_balance",
+    readonly=True,
     description="查询 Tripo 账户余额（balance / frozen）。配置 API Key 后可用来测试连接。",
     parameters=obj_schema({}),
     category="tripo",
@@ -1896,6 +1901,7 @@ def tripo_balance() -> ToolResult:
 
 @tool(
     name="tripo_usage",
+    readonly=True,
     description="查询 Tripo 账户用量历史（GET /account/usage）。",
     parameters=obj_schema({}),
     category="tripo",

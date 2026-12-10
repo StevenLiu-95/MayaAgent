@@ -27,7 +27,7 @@ from maya_agent.bridge.protocol import (
     new_token,
     normalize_path,
     parse_json_body,
-    tool_specs_to_openai_dicts,
+    tool_spec_to_bridge_dict,
 )
 from maya_agent.core.executor import ToolExecutor
 from maya_agent.llm.base import ImageAttachment
@@ -199,19 +199,7 @@ def _build_handler(state: BridgeState):
 
         def _tools(self) -> Tuple[int, bytes, str]:
             ensure_tools_loaded()
-            specs = tool_specs_to_openai_dicts(tool_specs(vision=True))
-            # Flatten to MCP-friendly list: name, description, parameters
-            tools = []
-            for item in specs:
-                fn = item.get("function") if isinstance(item, dict) else None
-                if isinstance(fn, dict):
-                    tools.append(
-                        {
-                            "name": fn.get("name", ""),
-                            "description": fn.get("description", ""),
-                            "parameters": fn.get("parameters") or {"type": "object", "properties": {}},
-                        }
-                    )
+            tools = [tool_spec_to_bridge_dict(spec) for spec in tool_specs(vision=True)]
             return json_bytes({"ok": True, "tools": tools})
 
         def _tools_call(self) -> Tuple[int, bytes, str]:

@@ -726,6 +726,7 @@ def _guess_name_from_url(url: str, mime: str) -> str:
 
 @tool(
     name="web_search",
+    readonly=True,
     description=(
         "在互联网上搜索与查询相关的网页结果（标题、链接、摘要）。"
         "适合查找官方文档、教程、规范、API 说明、引擎资产要求等公开信息。"
@@ -798,6 +799,7 @@ def web_search(
 
 @tool(
     name="fetch_webpage",
+    readonly=True,
     description=(
         "抓取指定公开网页并提取可读正文（去掉脚本/样式）。"
         "用于阅读文档、教程、规范页面。仅支持 http/https 公网地址，禁止内网。"
@@ -886,6 +888,7 @@ def fetch_webpage(
 
 @tool(
     name="search_images",
+    readonly=True,
     description=(
         "在互联网上搜索相关参考图片，返回图片直链、缩略图与来源页。"
         "适合查找姿势参考、概念图、材质参考、道具造型等。"
@@ -931,6 +934,7 @@ def search_images(query: str, limit: int = 4) -> ToolResult:
 
 @tool(
     name="fetch_image",
+    readonly=True,
     description=(
         "下载一张公开网络图片并附带到对话中，供视觉模型分析。"
         "通常先 search_images 得到 image_url，再对本工具传入该 URL；"
@@ -1059,6 +1063,7 @@ def fetch_image(
 
 @tool(
     name="fetch_images",
+    readonly=True,
     description=(
         "批量下载多张公开网络图片并附带到对话（最多 4 张），供视觉模型对比参考。"
         "仅当当前模型支持视觉时可用。失败的 URL 会在结果中标明。"

@@ -123,6 +123,7 @@ def _clip_coverage_hints(
 
 @tool(
     name="get_scene_info",
+    readonly=True,
     description=(
         "获取场景体检摘要：文件/单位、对象统计、场景 bbox、"
         "各相机 near/far/焦距/位置、材质→对象数量分布，以及裁剪面覆盖提示。"
@@ -169,6 +170,7 @@ def get_scene_info() -> ToolResult:
 
 @tool(
     name="list_selection",
+    readonly=True,
     description="列出当前选择的物体（可按类型过滤）。",
     parameters=obj_schema(
         {

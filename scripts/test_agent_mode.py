@@ -45,6 +45,7 @@ def test_ask_allows_readonly_denies_destructive():
         handler=_h,
         category="scene",
         destructive=False,
+        readonly=True,
     )
     delete = RegisteredTool(
         name="delete_objects",
@@ -157,6 +158,102 @@ def test_tool_specs_mode_and_executor_gate():
         assert "Ask" not in (ok.error or "")
 
 
+READONLY_TOOLS = frozenset(
+    {
+        "activate_tool_pack",
+        "activate_tools",
+        "adv_list_fit_templates",
+        "adv_rig_status",
+        "analyze_skin_weights",
+        "capture_uv_layout",
+        "capture_viewport",
+        "capture_viewport_views",
+        "check_meshes",
+        "check_uv_overlaps",
+        "check_uv_quality",
+        "describe_material_attrs",
+        "fetch_image",
+        "fetch_images",
+        "fetch_webpage",
+        "generate_chart",
+        "generate_python_snippet",
+        "get_maya_dev_env",
+        "get_mesh_stats",
+        "get_scene_info",
+        "get_skin_weights",
+        "get_uv_info",
+        "get_workspace_info",
+        "hunyuan_get_job",
+        "hunyuan_list_motions",
+        "hunyuan_list_profile_templates",
+        "hunyuan_test_connection",
+        "hunyuan_wait_job",
+        "inspect_node",
+        "list_chat_files",
+        "list_chat_images",
+        "list_directory",
+        "list_materials",
+        "list_node_types",
+        "list_plugins",
+        "list_script_files",
+        "list_selection",
+        "list_shelves",
+        "list_skeleton_templates",
+        "list_skills",
+        "list_skinned_meshes",
+        "list_tool_categories",
+        "lookup_api_help",
+        "lookup_cmds_help",
+        "meshy_balance",
+        "meshy_get_task",
+        "meshy_list_animations",
+        "meshy_list_tasks",
+        "meshy_list_usage",
+        "meshy_wait_task",
+        "path_info",
+        "preflight_uv",
+        "read_script_file",
+        "read_skill",
+        "read_skill_resource",
+        "read_text_file",
+        "search_cmds",
+        "search_images",
+        "search_tools",
+        "tripo_balance",
+        "tripo_get_task",
+        "tripo_list_animations",
+        "tripo_list_tasks",
+        "tripo_usage",
+        "tripo_wait_task",
+        "validate_python",
+        "web_search",
+    }
+)
+
+
+def test_readonly_snapshot_matches_registry():
+    from maya_agent.tools.registry import all_tools, ensure_tools_loaded, tool
+
+    ensure_tools_loaded()
+    actual = {t.name for t in all_tools() if t.readonly}
+    assert actual == set(READONLY_TOOLS), sorted(actual.symmetric_difference(READONLY_TOOLS))
+    for reg in all_tools():
+        if reg.destructive:
+            assert not reg.readonly, reg.name
+
+    try:
+        tool(
+            name="_readonly_destructive_conflict",
+            description="x",
+            parameters={},
+            readonly=True,
+            destructive=True,
+        )
+        raise AssertionError("expected ValueError")
+    except ValueError as exc:
+        assert "readonly" in str(exc)
+
+
 def test_plan_store_roundtrip():
     from maya_agent.core.plan_store import PlanStore
 
@@ -182,6 +279,7 @@ def test_plan_store_roundtrip():
 def main():
     test_normalize_and_ui_mode()
     test_ask_allows_readonly_denies_destructive()
+    test_readonly_snapshot_matches_registry()
     test_tool_specs_mode_and_executor_gate()
     test_plan_store_roundtrip()
     print("test_agent_mode: OK")

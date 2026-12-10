@@ -174,6 +174,21 @@ class BridgeClient:
 
 CLIENT = BridgeClient()
 
+def mcp_annotations_payload(readonly: bool) -> Dict[str, bool]:
+    """MCP ToolAnnotations fragment. Omitted hints default to writable."""
+    return {"readOnlyHint": bool(readonly)}
+
+
+def read_only_from_bridge_tool(item: Dict[str, Any]) -> bool:
+    """``GET /v1/tools`` sets ``readonly``. A missing field stays writable."""
+    return bool(item.get("readonly"))
+
+
+# Temporary MCP switch. False hides mayaagent_chat and rejects calls.
+# Panel chat and POST /v1/agent/chat stay available. Set True to restore.
+MAYAAGENT_CHAT_ENABLED = False
+
+
 META_TOOLS = [
     {
         "name": "mayaagent_status",
@@ -182,6 +197,7 @@ META_TOOLS = [
             "Returns Maya version, tool count, and service URL."
         ),
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        "readonly": True,
     },
     {
         "name": "mayaagent_system_prompt",
@@ -191,6 +207,7 @@ META_TOOLS = [
             "resources/prompts/system_zh.md content."
         ),
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        "readonly": True,
     },
     {
         "name": "mayaagent_chat",
@@ -224,13 +241,21 @@ META_TOOLS = [
             "required": ["text"],
             "additionalProperties": False,
         },
+        "readonly": False,
     },
     {
         "name": "mayaagent_undo",
         "description": "Undo the last MayaAgent turn (panel or mayaagent_chat) in Maya.",
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        "readonly": False,
     },
 ]
+
+
+def _listed_meta_tools() -> List[Dict[str, Any]]:
+    if MAYAAGENT_CHAT_ENABLED:
+        return META_TOOLS
+    return [m for m in META_TOOLS if m.get("name") != "mayaagent_chat"]
 
 
 def _project_root() -> Path:
@@ -315,7 +340,7 @@ def main() -> None:
     try:
         from mcp.server import Server
         from mcp.server.stdio import stdio_server
-        from mcp.types import TextContent, Tool
+        from mcp.types import TextContent, Tool, ToolAnnotations
     except ImportError:
         print(
             "ERROR: mcp package not installed.\n"
@@ -328,15 +353,30 @@ def main() -> None:
 
     server = Server("maya-agent")
 
+    def _as_mcp_tool(
+        name: str,
+        description: str,
+        parameters: Dict[str, Any],
+        *,
+        readonly: bool,
+    ) -> Tool:
+        return Tool(
+            name=name,
+            description=description,
+            inputSchema=parameters or {"type": "object", "properties": {}},
+            annotations=ToolAnnotations(**mcp_annotations_payload(readonly)),
+        )
+
     @server.list_tools()
     async def list_tools() -> List[Tool]:
         tools: List[Tool] = []
-        for meta in META_TOOLS:
+        for meta in _listed_meta_tools():
             tools.append(
-                Tool(
-                    name=meta["name"],
-                    description=meta["description"],
-                    inputSchema=meta["parameters"],
+                _as_mcp_tool(
+                    meta["name"],
+                    meta["description"],
+                    meta["parameters"],
+                    readonly=bool(meta.get("readonly")),
                 )
             )
         try:
@@ -345,24 +385,25 @@ def main() -> None:
                 if not name or name.startswith("mayaagent_"):
                     continue
                 tools.append(
-                    Tool(
-                        name=name,
-                        description=str(item.get("description") or name),
-                        inputSchema=item.get("parameters")
-                        or {"type": "object", "properties": {}},
+                    _as_mcp_tool(
+                        name,
+                        str(item.get("description") or name),
+                        item.get("parameters") or {"type": "object", "properties": {}},
+                        readonly=read_only_from_bridge_tool(item),
                     )
                 )
         except Exception as e:
             # Still expose meta tools so the user can call mayaagent_status
             tools.append(
-                Tool(
-                    name="mayaagent_bridge_error",
-                    description=f"MCP unreachable: {e}",
-                    inputSchema={
+                _as_mcp_tool(
+                    "mayaagent_bridge_error",
+                    f"MCP unreachable: {e}",
+                    {
                         "type": "object",
                         "properties": {},
                         "additionalProperties": False,
                     },
+                    readonly=True,
                 )
             )
         return tools
@@ -372,6 +413,16 @@ def main() -> None:
         args = arguments or {}
 
         def _dispatch() -> str:
+            if name == "mayaagent_chat" and not MAYAAGENT_CHAT_ENABLED:
+                return _text_result(
+                    {
+                        "ok": False,
+                        "error": (
+                            "mayaagent_chat 已临时禁用。"
+                            "请直接调用具体的 Maya 工具完成任务。"
+                        ),
+                    }
+                )
             if name == "mayaagent_bridge_error":
                 return _text_result(CLIENT.health())
             if name in {m["name"] for m in META_TOOLS}:

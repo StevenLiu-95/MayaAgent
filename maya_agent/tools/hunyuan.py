@@ -561,6 +561,7 @@ def hunyuan_profile_to_3d(
 
 @tool(
     name="hunyuan_list_profile_templates",
+    readonly=True,
     description="列出混元人物生成 Template 预设 ID。",
     parameters=obj_schema({}),
     category="hunyuan",
@@ -864,6 +865,7 @@ def hunyuan_auto_rig(
 
 @tool(
     name="hunyuan_list_motions",
+    readonly=True,
     description="列出混元绑骨 MotionType 预设（静态表，供 hunyuan_auto_rig）。",
     parameters=obj_schema({}),
     category="hunyuan",
@@ -957,6 +959,7 @@ def hunyuan_motion(
 
 @tool(
     name="hunyuan_get_job",
+    readonly=True,
     description="查询混元任务状态与 ResultFile3Ds。必须提供 kind（pro/rapid/texture/...）。",
     parameters=obj_schema(
         {
@@ -982,6 +985,7 @@ def hunyuan_get_job(kind: str, job_id: str) -> ToolResult:
 
 @tool(
     name="hunyuan_wait_job",
+    readonly=True,
     description=(
         "轮询等待混元任务至 DONE/FAIL。成功后可 hunyuan_import_to_maya / hunyuan_download。"
     ),
@@ -1275,6 +1279,7 @@ def hunyuan_import_to_maya(
 
 @tool(
     name="hunyuan_test_connection",
+    readonly=True,
     description=(
         "测试混元 SecretId/SecretKey 是否有效（签名探测）。"
         "配置密钥后可用来验证连接；混元无余额查询接口。"

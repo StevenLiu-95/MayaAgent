@@ -262,6 +262,8 @@
   "settings.ui_scale_tip": "Scale fonts, buttons, and spacing (100% = default)",
   "tools.hint": "Double-click a tool name to insert it into the chat input.",
   "tools.category": "Category: {category}",
+  "tools.access_readonly": "접근: 읽기 전용",
+  "tools.access_writable": "접근: 쓰기 가능",
   "tools.params": "Parameters:",
   "help.blurb": "게임 개발용 Maya AI 어시스턴트. 자연어로 모델링·UV·리깅·애니·머티리얼·조명·내보내기를 제어합니다.",
   "help.meta": "{tools} built-in tools · {categories} categories · {providers} LLM providers · {languages} UI languages",

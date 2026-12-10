@@ -18,6 +18,7 @@ from maya_agent.tools.meshy_client import (
     pick_model_url,
     resolve_image_input,
     resolve_model_input,
+    resolve_video_input,
     summarize_task,
 )
 from maya_agent.core.tool_progress import report_tool_progress
@@ -105,6 +106,50 @@ def _formats_or_default(target_formats: Optional[List[str]]) -> List[str]:
     return list(meshy_cfg().get("default_formats") or ["fbx", "glb"])
 
 
+_META_SCHEMA = {
+    "metadata": {
+        "type": "object",
+        "description": "可选任务标签，写入请求头 X-Meshy-Metadata",
+        "additionalProperties": {"type": "string"},
+    }
+}
+_WAIT_SCHEMA = {
+    "wait": {"type": "boolean", "default": False},
+    "wait_timeout": {"type": "number"},
+}
+
+
+def _stamp_metadata(body: Dict[str, Any], metadata: Optional[Dict[str, Any]]) -> None:
+    if metadata:
+        body["metadata"] = metadata
+
+
+def _one_call_texture(
+    body: Dict[str, Any],
+    *,
+    should_texture: Optional[bool],
+    texture_model: str,
+    legacy_mode: str,
+) -> None:
+    """v2 one-call tasks need texture_model whenever the mesh is textured."""
+    if legacy_mode:
+        if should_texture is not None:
+            body["should_texture"] = bool(should_texture)
+        if (texture_model or "").strip():
+            body["texture_model"] = texture_model.strip()
+        return
+    textured = True if should_texture is None else bool(should_texture)
+    body["should_texture"] = textured
+    if textured:
+        body["texture_model"] = (texture_model or "").strip() or "meshy-7"
+
+
+def _reject_texture_guides(texture_prompt: str, texture_image: str) -> Optional[str]:
+    if (texture_prompt or "").strip() and (texture_image or "").strip():
+        return "texture_prompt 与贴图参考图不能同时传"
+    return None
+
+
 # ---------------------------------------------------------------------------
 # Generation
 # ---------------------------------------------------------------------------
@@ -113,101 +158,135 @@ def _formats_or_default(target_formats: Optional[List[str]]) -> List[str]:
 @tool(
     name="meshy_text_to_3d",
     description=(
-        "Meshy 文生 3D（两步：preview 几何 → refine 贴图）。"
-        "preview 需 prompt；refine 需 preview_task_id（可加 texture_prompt）。"
-        "默认只返回 task_id；设 wait=true 则轮询至完成。"
+        "Meshy 文生 3D（API v2 一次生成）。默认带贴图，自动使用 texture_model=meshy-7。"
+        "should_texture=false 只出网格。mode=preview|refine 是即将停用的旧两步流程，"
+        "新任务不要传 mode。默认只返回 task_id；wait=true 则轮询至完成。"
     ),
     parameters=obj_schema(
         {
-            "mode": {
-                "type": "string",
-                "enum": ["preview", "refine"],
-                "description": "preview=几何预览；refine=基于预览贴图",
+            "prompt": {"type": "string", "description": "一次生成或 preview 必填，最多 800 字"},
+            "should_texture": {
+                "type": "boolean",
+                "description": "默认 true。false 时只生成网格",
             },
-            "prompt": {"type": "string", "description": "preview 模式必填，最多 800 字"},
-            "preview_task_id": {
+            "texture_model": {
                 "type": "string",
-                "description": "refine 模式必填：已成功的 preview 任务 id",
+                "description": "meshy-7 / meshy-n1 / meshy-6-lite；带贴图的一次调用默认 meshy-7",
             },
             "texture_prompt": {"type": "string"},
             "texture_image_url": {"type": "string"},
             "texture_image_path": {"type": "string", "description": "本地贴图引导图路径"},
+            "texture_resolution": {
+                "type": "string",
+                "enum": ["2k", "4k", "8k"],
+            },
             "ai_model": {
                 "type": "string",
-                "description": "如 latest / meshy-7.1 / meshy-6 / meshy-t2",
-            },
-            "model_type": {
-                "type": "string",
-                "enum": ["standard", "smart-topology", "lowpoly"],
+                "description": "如 latest / meshy-7.5 / meshy-7.1 / meshy-6 / meshy-t2.5",
             },
             "topology": {"type": "string", "enum": ["quad", "triangle"]},
             "target_polycount": {"type": "integer"},
+            "decimation_mode": {"type": "integer", "enum": [1, 2, 3, 4]},
             "should_remesh": {"type": "boolean"},
             "enable_pbr": {"type": "boolean"},
-            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose", ""]},
+            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose"]},
             "geometry_resolution": {
                 "type": "string",
                 "enum": ["standard", "2k", "4k"],
             },
+            "add_low_poly": {"type": "boolean"},
+            "low_poly_detail": {"type": "string", "enum": ["high", "low"]},
+            "auto_size": {"type": "boolean"},
+            "origin_at": {"type": "string", "enum": ["bottom", "center"]},
+            "moderation": {"type": "boolean"},
             "target_formats": {
                 "type": "array",
                 "items": {"type": "string"},
                 "description": "如 [\"fbx\",\"glb\"]；省略用配置默认",
             },
-            "wait": {"type": "boolean", "default": False},
-            "wait_timeout": {"type": "number"},
+            "mode": {
+                "type": "string",
+                "enum": ["preview", "refine"],
+                "description": "已废弃。仅兼容旧两步流程，2027-03-15 后停用",
+            },
+            "preview_task_id": {
+                "type": "string",
+                "description": "仅 mode=refine 时必填",
+            },
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
         },
-        required=["mode"],
     ),
     category="meshy",
     main_thread=False,
 )
 def meshy_text_to_3d(
-    mode: str,
     prompt: str = "",
-    preview_task_id: str = "",
+    should_texture: Optional[bool] = None,
+    texture_model: str = "",
     texture_prompt: str = "",
     texture_image_url: str = "",
     texture_image_path: str = "",
+    texture_resolution: str = "",
     ai_model: str = "",
-    model_type: str = "",
     topology: str = "",
     target_polycount: Optional[int] = None,
+    decimation_mode: Optional[int] = None,
     should_remesh: Optional[bool] = None,
     enable_pbr: Optional[bool] = None,
     pose_mode: str = "",
     geometry_resolution: str = "",
+    add_low_poly: Optional[bool] = None,
+    low_poly_detail: str = "",
+    auto_size: Optional[bool] = None,
+    origin_at: str = "",
+    moderation: Optional[bool] = None,
     target_formats: Optional[List[str]] = None,
+    mode: str = "",
+    preview_task_id: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
     wait: bool = False,
     wait_timeout: Optional[float] = None,
 ) -> ToolResult:
     try:
-        mode = (mode or "").strip().lower()
-        if mode not in ("preview", "refine"):
-            return ToolResult(ok=False, error="mode 必须是 preview 或 refine")
-        body: Dict[str, Any] = {"mode": mode}
-        if mode == "preview":
-            if not (prompt or "").strip():
-                return ToolResult(ok=False, error="preview 模式需要 prompt")
-            body["prompt"] = prompt.strip()
-        else:
+        legacy = (mode or "").strip().lower()
+        if legacy and legacy not in ("preview", "refine"):
+            return ToolResult(ok=False, error="mode 只能是 preview 或 refine，或留空做一次生成")
+        image_ref = texture_image_url or texture_image_path
+        guide_err = _reject_texture_guides(texture_prompt, image_ref)
+        if guide_err:
+            return ToolResult(ok=False, error=guide_err)
+        body: Dict[str, Any] = {}
+        if legacy:
+            body["mode"] = legacy
+        if legacy == "refine":
             if not (preview_task_id or "").strip():
                 return ToolResult(ok=False, error="refine 模式需要 preview_task_id")
             body["preview_task_id"] = preview_task_id.strip()
-            if texture_prompt:
-                body["texture_prompt"] = texture_prompt
-            if texture_image_path or texture_image_url:
-                body["texture_image_url"] = resolve_image_input(
-                    image_url=texture_image_url, image_path=texture_image_path
-                )
+        else:
+            if not (prompt or "").strip():
+                return ToolResult(ok=False, error="需要 prompt")
+            body["prompt"] = prompt.strip()
+        _one_call_texture(
+            body,
+            should_texture=should_texture,
+            texture_model=texture_model,
+            legacy_mode=legacy,
+        )
+        if texture_prompt:
+            body["texture_prompt"] = texture_prompt
+        if image_ref:
+            body["texture_image_url"] = resolve_image_input(
+                image_url=texture_image_url, image_path=texture_image_path
+            )
         if ai_model:
             body["ai_model"] = ai_model
-        if model_type:
-            body["model_type"] = model_type
         if topology:
             body["topology"] = topology
         if target_polycount is not None:
             body["target_polycount"] = int(target_polycount)
+        if decimation_mode is not None:
+            body["decimation_mode"] = int(decimation_mode)
         if should_remesh is not None:
             body["should_remesh"] = bool(should_remesh)
         if enable_pbr is not None:
@@ -216,7 +295,20 @@ def meshy_text_to_3d(
             body["pose_mode"] = pose_mode
         if geometry_resolution:
             body["geometry_resolution"] = geometry_resolution
+        if texture_resolution:
+            body["texture_resolution"] = texture_resolution
+        if add_low_poly is not None:
+            body["add_low_poly"] = bool(add_low_poly)
+        if low_poly_detail:
+            body["low_poly_detail"] = low_poly_detail
+        if auto_size is not None:
+            body["auto_size"] = bool(auto_size)
+        if origin_at:
+            body["origin_at"] = origin_at
+        if moderation is not None:
+            body["moderation"] = bool(moderation)
         body["target_formats"] = _formats_or_default(target_formats)
+        _stamp_metadata(body, metadata)
         return _create_and_maybe_wait(
             "text-to-3d", body, wait=wait, wait_timeout=wait_timeout
         )
@@ -242,27 +334,33 @@ def meshy_text_to_3d(
             },
             "input_task_id": {"type": "string"},
             "ai_model": {"type": "string"},
-            "model_type": {
+            "should_texture": {"type": "boolean"},
+            "texture_model": {
                 "type": "string",
-                "enum": ["standard", "smart-topology", "lowpoly"],
+                "description": "带贴图时默认 meshy-7",
             },
+            "texture_prompt": {"type": "string"},
+            "texture_image_url": {"type": "string"},
+            "texture_image_path": {"type": "string"},
+            "texture_resolution": {"type": "string", "enum": ["2k", "4k", "8k"]},
             "topology": {"type": "string", "enum": ["quad", "triangle"]},
             "target_polycount": {"type": "integer"},
+            "decimation_mode": {"type": "integer", "enum": [1, 2, 3, 4]},
             "should_remesh": {"type": "boolean"},
-            "should_texture": {"type": "boolean"},
             "enable_pbr": {"type": "boolean"},
-            "texture_prompt": {"type": "string"},
-            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose", ""]},
+            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose"]},
             "geometry_resolution": {
                 "type": "string",
                 "enum": ["standard", "2k", "4k"],
             },
+            "add_low_poly": {"type": "boolean"},
+            "low_poly_detail": {"type": "string", "enum": ["high", "low"]},
             "target_formats": {
                 "type": "array",
                 "items": {"type": "string"},
             },
-            "wait": {"type": "boolean", "default": False},
-            "wait_timeout": {"type": "number"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
         },
     ),
     category="meshy",
@@ -274,16 +372,23 @@ def meshy_image_to_3d(
     use_latest_chat_image: bool = False,
     input_task_id: str = "",
     ai_model: str = "",
-    model_type: str = "",
+    should_texture: Optional[bool] = None,
+    texture_model: str = "",
+    texture_prompt: str = "",
+    texture_image_url: str = "",
+    texture_image_path: str = "",
+    texture_resolution: str = "",
     topology: str = "",
     target_polycount: Optional[int] = None,
+    decimation_mode: Optional[int] = None,
     should_remesh: Optional[bool] = None,
-    should_texture: Optional[bool] = None,
     enable_pbr: Optional[bool] = None,
-    texture_prompt: str = "",
     pose_mode: str = "",
     geometry_resolution: str = "",
+    add_low_poly: Optional[bool] = None,
+    low_poly_detail: str = "",
     target_formats: Optional[List[str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
     wait: bool = False,
     wait_timeout: Optional[float] = None,
 ) -> ToolResult:
@@ -313,27 +418,47 @@ def meshy_image_to_3d(
                 ok=False,
                 error="需要 image_url、image_path、use_latest_chat_image 或 input_task_id 之一",
             )
+        guide_err = _reject_texture_guides(
+            texture_prompt, texture_image_url or texture_image_path
+        )
+        if guide_err:
+            return ToolResult(ok=False, error=guide_err)
         if ai_model:
             body["ai_model"] = ai_model
-        if model_type:
-            body["model_type"] = model_type
+        _one_call_texture(
+            body,
+            should_texture=should_texture,
+            texture_model=texture_model,
+            legacy_mode="",
+        )
         if topology:
             body["topology"] = topology
         if target_polycount is not None:
             body["target_polycount"] = int(target_polycount)
+        if decimation_mode is not None:
+            body["decimation_mode"] = int(decimation_mode)
         if should_remesh is not None:
             body["should_remesh"] = bool(should_remesh)
-        if should_texture is not None:
-            body["should_texture"] = bool(should_texture)
         if enable_pbr is not None:
             body["enable_pbr"] = bool(enable_pbr)
         if texture_prompt:
             body["texture_prompt"] = texture_prompt
+        if texture_image_url or texture_image_path:
+            body["texture_image_url"] = resolve_image_input(
+                image_url=texture_image_url, image_path=texture_image_path
+            )
+        if texture_resolution:
+            body["texture_resolution"] = texture_resolution
         if pose_mode:
             body["pose_mode"] = pose_mode
         if geometry_resolution:
             body["geometry_resolution"] = geometry_resolution
+        if add_low_poly is not None:
+            body["add_low_poly"] = bool(add_low_poly)
+        if low_poly_detail:
+            body["low_poly_detail"] = low_poly_detail
         body["target_formats"] = _formats_or_default(target_formats)
+        _stamp_metadata(body, metadata)
         return _create_and_maybe_wait(
             "image-to-3d", body, wait=wait, wait_timeout=wait_timeout
         )
@@ -358,18 +483,23 @@ def meshy_image_to_3d(
                 "description": "为 true 时使用最近最多 4 张对话附图",
             },
             "ai_model": {"type": "string"},
+            "should_texture": {"type": "boolean"},
+            "texture_model": {"type": "string", "description": "带贴图时默认 meshy-7"},
+            "texture_prompt": {"type": "string"},
+            "texture_image_url": {"type": "string"},
+            "texture_image_path": {"type": "string"},
             "topology": {"type": "string", "enum": ["quad", "triangle"]},
             "target_polycount": {"type": "integer"},
             "should_remesh": {"type": "boolean"},
-            "should_texture": {"type": "boolean"},
             "enable_pbr": {"type": "boolean"},
-            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose", ""]},
+            "add_low_poly": {"type": "boolean"},
+            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose"]},
             "target_formats": {
                 "type": "array",
                 "items": {"type": "string"},
             },
-            "wait": {"type": "boolean", "default": False},
-            "wait_timeout": {"type": "number"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
         },
     ),
     category="meshy",
@@ -380,13 +510,19 @@ def meshy_multi_image_to_3d(
     image_paths: Optional[List[str]] = None,
     use_latest_chat_images: bool = False,
     ai_model: str = "",
+    should_texture: Optional[bool] = None,
+    texture_model: str = "",
+    texture_prompt: str = "",
+    texture_image_url: str = "",
+    texture_image_path: str = "",
     topology: str = "",
     target_polycount: Optional[int] = None,
     should_remesh: Optional[bool] = None,
-    should_texture: Optional[bool] = None,
     enable_pbr: Optional[bool] = None,
+    add_low_poly: Optional[bool] = None,
     pose_mode: str = "",
     target_formats: Optional[List[str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
     wait: bool = False,
     wait_timeout: Optional[float] = None,
 ) -> ToolResult:
@@ -413,21 +549,39 @@ def meshy_multi_image_to_3d(
         if len(urls) > 4:
             return ToolResult(ok=False, error="最多 4 张参考图")
         body: Dict[str, Any] = {"image_urls": urls}
+        guide_err = _reject_texture_guides(
+            texture_prompt, texture_image_url or texture_image_path
+        )
+        if guide_err:
+            return ToolResult(ok=False, error=guide_err)
         if ai_model:
             body["ai_model"] = ai_model
+        _one_call_texture(
+            body,
+            should_texture=should_texture,
+            texture_model=texture_model,
+            legacy_mode="",
+        )
+        if texture_prompt:
+            body["texture_prompt"] = texture_prompt
+        if texture_image_url or texture_image_path:
+            body["texture_image_url"] = resolve_image_input(
+                image_url=texture_image_url, image_path=texture_image_path
+            )
         if topology:
             body["topology"] = topology
         if target_polycount is not None:
             body["target_polycount"] = int(target_polycount)
         if should_remesh is not None:
             body["should_remesh"] = bool(should_remesh)
-        if should_texture is not None:
-            body["should_texture"] = bool(should_texture)
         if enable_pbr is not None:
             body["enable_pbr"] = bool(enable_pbr)
+        if add_low_poly is not None:
+            body["add_low_poly"] = bool(add_low_poly)
         if pose_mode:
             body["pose_mode"] = pose_mode
         body["target_formats"] = _formats_or_default(target_formats)
+        _stamp_metadata(body, metadata)
         return _create_and_maybe_wait(
             "multi-image-to-3d", body, wait=wait, wait_timeout=wait_timeout
         )
@@ -792,11 +946,19 @@ def meshy_uv_unwrap(
             "input_task_id": {"type": "string"},
             "model_url": {"type": "string"},
             "model_path": {"type": "string"},
-            "height_meters": {"type": "number", "default": 1.7},
+            "height_meters": {
+                "type": "number",
+                "description": "省略则保持模型原始尺寸；不要默认缩放到 1.7",
+            },
             "animation_type": {
                 "type": "string",
                 "enum": ["biped", "quadruped"],
             },
+            "skeleton_template": {
+                "type": "string",
+                "description": "省略为 mixamo。可选 maya_human_ik / ue5_mannequin / unity_humanoid 等",
+            },
+            "include_fingers": {"type": "boolean"},
             "wait": {"type": "boolean", "default": False},
             "wait_timeout": {"type": "number"},
             "skip_texture_check": {
@@ -813,14 +975,18 @@ def meshy_rig(
     input_task_id: str = "",
     model_url: str = "",
     model_path: str = "",
-    height_meters: float = 1.7,
+    height_meters: Optional[float] = None,
     animation_type: str = "",
+    skeleton_template: str = "",
+    include_fingers: Optional[bool] = None,
     wait: bool = False,
     wait_timeout: Optional[float] = None,
     skip_texture_check: bool = False,
 ) -> ToolResult:
     try:
-        body: Dict[str, Any] = {"height_meters": float(height_meters or 1.7)}
+        body: Dict[str, Any] = {}
+        if height_meters is not None:
+            body["height_meters"] = float(height_meters)
         local_path = (model_path or "").strip()
         multi_warn: Optional[str] = None
         if (input_task_id or "").strip():
@@ -841,6 +1007,10 @@ def meshy_rig(
             )
         if animation_type:
             body["animation_type"] = animation_type
+        if skeleton_template:
+            body["skeleton_template"] = skeleton_template
+        if include_fingers is not None:
+            body["include_fingers"] = bool(include_fingers)
         result = _create_and_maybe_wait(
             "rigging", body, wait=wait, wait_timeout=wait_timeout
         )
@@ -899,6 +1069,7 @@ def meshy_animate(
 
 @tool(
     name="meshy_list_animations",
+    readonly=True,
     description="列出 Meshy 动画库（供 meshy_animate 的 action_id 使用）。",
     parameters=obj_schema({}),
     category="meshy",
@@ -912,16 +1083,817 @@ def meshy_list_animations() -> ToolResult:
         return _err(e)
 
 
+def _bind_model_source(
+    body: Dict[str, Any],
+    *,
+    input_task_id: str = "",
+    model_url: str = "",
+    model_path: str = "",
+) -> Optional[str]:
+    if (input_task_id or "").strip():
+        body["input_task_id"] = input_task_id.strip()
+        return None
+    if model_url or model_path:
+        body["model_url"] = resolve_model_input(model_url=model_url, model_path=model_path)
+        return None
+    return "需要 input_task_id 或 model_url/model_path"
+
+
+@tool(
+    name="meshy_model_edit",
+    description=(
+        "Meshy 按一句话改网格外形（无贴图模型，结果是新的未贴图 GLB）。"
+        "input_task_id 或 model_url/path，prompt 必填。可选 selection_face_indices 限定三角面。"
+        "约 20 credits。执行前向用户说明消耗。"
+    ),
+    parameters=obj_schema(
+        {
+            "prompt": {"type": "string", "description": "改形描述，最多 600 字"},
+            "input_task_id": {"type": "string"},
+            "model_url": {"type": "string"},
+            "model_path": {"type": "string"},
+            "selection_face_indices": {
+                "type": "array",
+                "items": {"type": "integer"},
+                "description": "要改动的三角面下标，最多 50 万",
+            },
+            "reference_image_urls": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "最多 5 张参考图 URL",
+            },
+            "reference_image_paths": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["prompt"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_model_edit(
+    prompt: str,
+    input_task_id: str = "",
+    model_url: str = "",
+    model_path: str = "",
+    selection_face_indices: Optional[List[int]] = None,
+    reference_image_urls: Optional[List[str]] = None,
+    reference_image_paths: Optional[List[str]] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        text = (prompt or "").strip()
+        if not text:
+            return ToolResult(ok=False, error="prompt 不能为空")
+        body: Dict[str, Any] = {"prompt": text}
+        err = _bind_model_source(
+            body,
+            input_task_id=input_task_id,
+            model_url=model_url,
+            model_path=model_path,
+        )
+        if err:
+            return ToolResult(ok=False, error=err)
+        if selection_face_indices:
+            body["selection_face_indices"] = [int(i) for i in selection_face_indices]
+        refs: List[str] = []
+        for url in reference_image_urls or []:
+            if url:
+                refs.append(resolve_image_input(image_url=str(url)))
+        for path in reference_image_paths or []:
+            if path:
+                refs.append(resolve_image_input(image_path=str(path)))
+        if len(refs) > 5:
+            return ToolResult(ok=False, error="参考图最多 5 张")
+        if refs:
+            body["reference_image_urls"] = refs
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "model-edit", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_rig_check",
+    description=(
+        "绑骨前预检：模型是否可绑、适合 biped 还是 quadruped。只收已成功且有预览图的 input_task_id。"
+        "约 1 credit。不能代替 meshy_rig。"
+    ),
+    parameters=obj_schema(
+        {
+            "input_task_id": {"type": "string"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["input_task_id"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_rig_check(
+    input_task_id: str,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        tid = (input_task_id or "").strip()
+        if not tid:
+            return ToolResult(ok=False, error="input_task_id 不能为空")
+        body: Dict[str, Any] = {"input_task_id": tid}
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "rigging-check", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_text_to_motion",
+    description=(
+        "用文字生成动作片段（不是动画库）。duration 为 2–10 秒、步长 0.5。"
+        "mode=prime 出 FBX，mode=swift 出 BVH。可再套到已绑骨角色。"
+    ),
+    parameters=obj_schema(
+        {
+            "prompt": {"type": "string", "description": "动作描述，最多 400 字"},
+            "duration": {"type": "number", "description": "2 到 10，步长 0.5"},
+            "mode": {
+                "type": "string",
+                "enum": ["prime", "swift"],
+                "description": "prime=FBX，swift=BVH，默认 prime",
+            },
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["prompt", "duration"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_text_to_motion(
+    prompt: str,
+    duration: float,
+    mode: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        text = (prompt or "").strip()
+        if not text:
+            return ToolResult(ok=False, error="prompt 不能为空")
+        seconds = float(duration)
+        if seconds < 2 or seconds > 10 or abs(seconds * 2 - round(seconds * 2)) > 1e-6:
+            return ToolResult(ok=False, error="duration 须在 2–10 之间，且步长为 0.5")
+        body: Dict[str, Any] = {"prompt": text, "duration": seconds}
+        motion_mode = (mode or "").strip().lower()
+        if motion_mode:
+            if motion_mode not in ("prime", "swift"):
+                return ToolResult(ok=False, error="mode 只能是 prime 或 swift")
+            body["mode"] = motion_mode
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "text-to-motion", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_video_to_motion",
+    description=(
+        "从人物视频提取动作（mp4/mov/avi，2–60 秒，最大约 200MB）。"
+        "提供 video_url 或本地 video_path。按视频秒数计费，执行前说明消耗。"
+    ),
+    parameters=obj_schema(
+        {
+            "video_url": {"type": "string"},
+            "video_path": {"type": "string"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_video_to_motion(
+    video_url: str = "",
+    video_path: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        body: Dict[str, Any] = {
+            "video_url": resolve_video_input(video_url=video_url, video_path=video_path)
+        }
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "video-to-motion", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+_IMAGE_MODELS = (
+    "nano-banana",
+    "nano-banana-2",
+    "nano-banana-2-lite",
+    "nano-banana-2-1",
+    "nano-banana-pro",
+    "gpt-image-2",
+    "gpt-image-2-5-flare",
+    "gpt-image-2-5-sunburst",
+    "gpt-image-2-6-flare",
+    "gpt-image-2-6-sunburst",
+)
+
+
+@tool(
+    name="meshy_text_to_image",
+    description=(
+        "Meshy 文生图。ai_model 与 prompt 必填。结果可供 meshy_image_to_3d 的 input_task_id。"
+        "generate_multi_view=true 时出正/侧/背三视图，且不能同时设 aspect_ratio。"
+    ),
+    parameters=obj_schema(
+        {
+            "prompt": {"type": "string"},
+            "ai_model": {"type": "string", "enum": list(_IMAGE_MODELS)},
+            "aspect_ratio": {
+                "type": "string",
+                "enum": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+            },
+            "background": {"type": "string", "enum": ["transparent", "opaque"]},
+            "generate_multi_view": {"type": "boolean"},
+            "pose_mode": {"type": "string", "enum": ["a-pose", "t-pose"]},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["prompt", "ai_model"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_text_to_image(
+    prompt: str,
+    ai_model: str,
+    aspect_ratio: str = "",
+    background: str = "",
+    generate_multi_view: Optional[bool] = None,
+    pose_mode: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        text = (prompt or "").strip()
+        model = (ai_model or "").strip()
+        if not text or not model:
+            return ToolResult(ok=False, error="需要 prompt 和 ai_model")
+        if generate_multi_view and (aspect_ratio or "").strip():
+            return ToolResult(ok=False, error="generate_multi_view 时不能同时传 aspect_ratio")
+        body: Dict[str, Any] = {"prompt": text, "ai_model": model}
+        if aspect_ratio:
+            body["aspect_ratio"] = aspect_ratio
+        if background:
+            body["background"] = background
+        if generate_multi_view is not None:
+            body["generate_multi_view"] = bool(generate_multi_view)
+        if pose_mode:
+            body["pose_mode"] = pose_mode
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "text-to-image", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_image_to_image",
+    description=(
+        "Meshy 图生图。ai_model、prompt，以及 reference 图（最多 5 张）或 input_task_id。"
+        "成功任务的 id 可交给 meshy_image_to_3d。"
+    ),
+    parameters=obj_schema(
+        {
+            "prompt": {"type": "string"},
+            "ai_model": {"type": "string", "enum": list(_IMAGE_MODELS)},
+            "reference_image_urls": {"type": "array", "items": {"type": "string"}},
+            "reference_image_paths": {"type": "array", "items": {"type": "string"}},
+            "input_task_id": {"type": "string"},
+            "aspect_ratio": {
+                "type": "string",
+                "enum": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+            },
+            "background": {"type": "string", "enum": ["transparent", "opaque"]},
+            "generate_multi_view": {"type": "boolean"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["prompt", "ai_model"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_image_to_image(
+    prompt: str,
+    ai_model: str,
+    reference_image_urls: Optional[List[str]] = None,
+    reference_image_paths: Optional[List[str]] = None,
+    input_task_id: str = "",
+    aspect_ratio: str = "",
+    background: str = "",
+    generate_multi_view: Optional[bool] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        text = (prompt or "").strip()
+        model = (ai_model or "").strip()
+        if not text or not model:
+            return ToolResult(ok=False, error="需要 prompt 和 ai_model")
+        if generate_multi_view and (aspect_ratio or "").strip():
+            return ToolResult(ok=False, error="generate_multi_view 时不能同时传 aspect_ratio")
+        body: Dict[str, Any] = {"prompt": text, "ai_model": model}
+        if (input_task_id or "").strip():
+            body["input_task_id"] = input_task_id.strip()
+        else:
+            refs: List[str] = []
+            for url in reference_image_urls or []:
+                if url:
+                    refs.append(resolve_image_input(image_url=str(url)))
+            for path in reference_image_paths or []:
+                if path:
+                    refs.append(resolve_image_input(image_path=str(path)))
+            if not refs:
+                return ToolResult(
+                    ok=False,
+                    error="需要 reference_image_urls/paths 或 input_task_id",
+                )
+            if len(refs) > 5:
+                return ToolResult(ok=False, error="参考图最多 5 张")
+            body["reference_image_urls"] = refs
+        if aspect_ratio:
+            body["aspect_ratio"] = aspect_ratio
+        if background:
+            body["background"] = background
+        if generate_multi_view is not None:
+            body["generate_multi_view"] = bool(generate_multi_view)
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "image-to-image", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+def _print_size(body: Dict[str, Any], height: Optional[float], longest: Optional[float]) -> Optional[str]:
+    if height is not None and longest is not None:
+        return "intended_print_height_mm 与 intended_print_longest_side_mm 只能传一个"
+    if height is not None:
+        body["intended_print_height_mm"] = float(height)
+    if longest is not None:
+        body["intended_print_longest_side_mm"] = float(longest)
+    return None
+
+
+@tool(
+    name="meshy_print_analyze",
+    description=(
+        "检查模型可打印性（免费，不改模型）。input_task_id 或 model_url/path。"
+        "printer_type: fdm / sla / full_color。尺寸单位是毫米。"
+    ),
+    parameters=obj_schema(
+        {
+            "input_task_id": {"type": "string"},
+            "model_url": {"type": "string"},
+            "model_path": {"type": "string"},
+            "printer_type": {"type": "string", "enum": ["fdm", "sla", "full_color"]},
+            "intended_print_height_mm": {"type": "number"},
+            "intended_print_longest_side_mm": {"type": "number"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_print_analyze(
+    input_task_id: str = "",
+    model_url: str = "",
+    model_path: str = "",
+    printer_type: str = "",
+    intended_print_height_mm: Optional[float] = None,
+    intended_print_longest_side_mm: Optional[float] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        body: Dict[str, Any] = {}
+        err = _bind_model_source(
+            body, input_task_id=input_task_id, model_url=model_url, model_path=model_path
+        )
+        if err:
+            return ToolResult(ok=False, error=err)
+        if printer_type:
+            body["printer_type"] = printer_type
+        size_err = _print_size(body, intended_print_height_mm, intended_print_longest_side_mm)
+        if size_err:
+            return ToolResult(ok=False, error=size_err)
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "print-analyze", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_print_repair",
+    description=(
+        "修复可打印性问题（补洞、必要时加厚薄壁）。可把 meshy_print_analyze 的任务 id 当作 input_task_id。"
+        "执行前说明会消耗额度。"
+    ),
+    parameters=obj_schema(
+        {
+            "input_task_id": {"type": "string"},
+            "model_url": {"type": "string"},
+            "model_path": {"type": "string"},
+            "printer_type": {"type": "string", "enum": ["fdm", "sla", "full_color"]},
+            "intended_print_height_mm": {"type": "number"},
+            "intended_print_longest_side_mm": {"type": "number"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_print_repair(
+    input_task_id: str = "",
+    model_url: str = "",
+    model_path: str = "",
+    printer_type: str = "",
+    intended_print_height_mm: Optional[float] = None,
+    intended_print_longest_side_mm: Optional[float] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        body: Dict[str, Any] = {}
+        err = _bind_model_source(
+            body, input_task_id=input_task_id, model_url=model_url, model_path=model_path
+        )
+        if err:
+            return ToolResult(ok=False, error=err)
+        if printer_type:
+            body["printer_type"] = printer_type
+        size_err = _print_size(body, intended_print_height_mm, intended_print_longest_side_mm)
+        if size_err:
+            return ToolResult(ok=False, error=size_err)
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "print-repair", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_print_split",
+    description=(
+        "把 Meshy 生成的模型拆成零件。mode: auto / by_parts / by_color。"
+        "by_parts 与 by_color 必须带 prompt。input_task_id 必填。"
+    ),
+    parameters=obj_schema(
+        {
+            "input_task_id": {"type": "string"},
+            "mode": {"type": "string", "enum": ["auto", "by_parts", "by_color"]},
+            "prompt": {"type": "string", "description": "零件名，最多 600 字、10 个零件"},
+            "target_formats": {"type": "array", "items": {"type": "string"}},
+            "layout": {"type": "string", "enum": ["assembled", "on_plate"]},
+            "keep_texture": {"type": "boolean"},
+            "connectors": {"type": "boolean"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+        required=["input_task_id"],
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_print_split(
+    input_task_id: str,
+    mode: str = "",
+    prompt: str = "",
+    target_formats: Optional[List[str]] = None,
+    layout: str = "",
+    keep_texture: Optional[bool] = None,
+    connectors: Optional[bool] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        tid = (input_task_id or "").strip()
+        if not tid:
+            return ToolResult(ok=False, error="input_task_id 不能为空")
+        split_mode = (mode or "").strip().lower()
+        if split_mode and split_mode not in ("auto", "by_parts", "by_color"):
+            return ToolResult(ok=False, error="mode 只能是 auto、by_parts 或 by_color")
+        if split_mode in ("by_parts", "by_color") and not (prompt or "").strip():
+            return ToolResult(ok=False, error=f"mode={split_mode} 需要 prompt")
+        body: Dict[str, Any] = {"input_task_id": tid}
+        if split_mode:
+            body["mode"] = split_mode
+        if prompt:
+            body["prompt"] = prompt.strip()
+        if target_formats:
+            body["target_formats"] = list(target_formats)
+        if layout:
+            body["layout"] = layout
+        if keep_texture is not None:
+            body["keep_texture"] = bool(keep_texture)
+        if connectors is not None:
+            body["connectors"] = bool(connectors)
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "print-split", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_print_multicolor",
+    description=(
+        "把带颜色的模型转成多色 3MF 打印文件。style: realistic（需贴图）或 cartoon。"
+        "max_colors 1–16。执行前说明消耗。"
+    ),
+    parameters=obj_schema(
+        {
+            "input_task_id": {"type": "string"},
+            "model_url": {"type": "string"},
+            "model_path": {"type": "string"},
+            "max_colors": {"type": "integer"},
+            "style": {"type": "string", "enum": ["realistic", "cartoon"]},
+            "max_depth": {"type": "integer", "description": "3–6，仅 realistic"},
+            "printer_brand": {
+                "type": "string",
+                "enum": [
+                    "bambu",
+                    "anycubic",
+                    "creality",
+                    "elegoo",
+                    "flashforge",
+                    "prusa",
+                    "qidi",
+                    "snapmaker",
+                    "ankermake",
+                ],
+            },
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_print_multicolor(
+    input_task_id: str = "",
+    model_url: str = "",
+    model_path: str = "",
+    max_colors: Optional[int] = None,
+    style: str = "",
+    max_depth: Optional[int] = None,
+    printer_brand: str = "",
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        body: Dict[str, Any] = {}
+        err = _bind_model_source(
+            body, input_task_id=input_task_id, model_url=model_url, model_path=model_path
+        )
+        if err:
+            return ToolResult(ok=False, error=err)
+        if max_colors is not None:
+            body["max_colors"] = int(max_colors)
+        if style:
+            body["style"] = style
+        if max_depth is not None:
+            body["max_depth"] = int(max_depth)
+        if printer_brand:
+            body["printer_brand"] = printer_brand
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "print-multi-color", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_relief",
+    description=(
+        "由照片生成浮雕模型和深度图。variant=high 更深，low 更浅。"
+        "should_generate_model=false 时只出深度图。size_mm 为长边毫米（20–250）。约 20 credits。"
+    ),
+    parameters=obj_schema(
+        {
+            "image_url": {"type": "string"},
+            "image_path": {"type": "string"},
+            "variant": {"type": "string", "enum": ["high", "low"]},
+            "should_generate_model": {"type": "boolean"},
+            "size_mm": {"type": "number"},
+            "carving_mode": {"type": "string", "enum": ["emboss", "engrave"]},
+            "carving_depth_mm": {"type": "number"},
+            "remove_base": {"type": "boolean"},
+            "target_formats": {"type": "array", "items": {"type": "string"}},
+            "color_mapping": {"type": "boolean"},
+            **_META_SCHEMA,
+            **_WAIT_SCHEMA,
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_relief(
+    image_url: str = "",
+    image_path: str = "",
+    variant: str = "",
+    should_generate_model: Optional[bool] = None,
+    size_mm: Optional[float] = None,
+    carving_mode: str = "",
+    carving_depth_mm: Optional[float] = None,
+    remove_base: Optional[bool] = None,
+    target_formats: Optional[List[str]] = None,
+    color_mapping: Optional[bool] = None,
+    metadata: Optional[Dict[str, Any]] = None,
+    wait: bool = False,
+    wait_timeout: Optional[float] = None,
+) -> ToolResult:
+    try:
+        if not (image_url or image_path):
+            return ToolResult(ok=False, error="需要 image_url 或 image_path")
+        body: Dict[str, Any] = {
+            "image_url": resolve_image_input(image_url=image_url, image_path=image_path)
+        }
+        if variant:
+            body["variant"] = variant
+        if should_generate_model is not None:
+            body["should_generate_model"] = bool(should_generate_model)
+        if size_mm is not None:
+            body["size_mm"] = float(size_mm)
+        if carving_mode:
+            body["carving_mode"] = carving_mode
+        if carving_depth_mm is not None:
+            body["carving_depth_mm"] = float(carving_depth_mm)
+        if remove_base is not None:
+            body["remove_base"] = bool(remove_base)
+        if target_formats:
+            body["target_formats"] = list(target_formats)
+        if color_mapping is not None:
+            body["color_mapping"] = bool(color_mapping)
+        _stamp_metadata(body, metadata)
+        return _create_and_maybe_wait(
+            "relief", body, wait=wait, wait_timeout=wait_timeout
+        )
+    except Exception as e:
+        return _err(e)
+
+
 # ---------------------------------------------------------------------------
 # Task lifecycle / download / import
 # ---------------------------------------------------------------------------
 
 
 @tool(
-    name="meshy_get_task",
+    name="meshy_list_tasks",
+    readonly=True,
     description=(
-        "查询 Meshy 任务状态与结果 URL。"
-        f"kind 可选: {', '.join(_KIND_ENUM)}。"
+        "列出自己的 Meshy 任务（新的在前）。type 可过滤，如 image-to-3d；省略则全部类型。"
+        "page_size 最大 100。"
+    ),
+    parameters=obj_schema(
+        {
+            "task_type": {"type": "string", "description": "对应 API 的 type"},
+            "page_num": {"type": "integer", "default": 1},
+            "page_size": {"type": "integer", "default": 10},
+            "sort_by": {"type": "string", "enum": ["-created_at", "+created_at"]},
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_list_tasks(
+    task_type: str = "",
+    page_num: int = 1,
+    page_size: int = 10,
+    sort_by: str = "",
+) -> ToolResult:
+    try:
+        data = _client().list_tasks(
+            task_type=task_type,
+            page_num=int(page_num or 1),
+            page_size=int(page_size or 10),
+            sort_by=sort_by,
+        )
+        rows = data.get("data") if isinstance(data, dict) else None
+        count = len(rows) if isinstance(rows, list) else 0
+        return ToolResult(
+            ok=True,
+            data=data,
+            message=f"本页 {count} 条任务，has_more={data.get('has_more') if isinstance(data, dict) else None}",
+        )
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_delete_task",
+    description="删除一个 Meshy 任务。进行中的任务会返回 409。此操作不可恢复。",
+    parameters=obj_schema(
+        {"task_id": {"type": "string"}},
+        required=["task_id"],
+    ),
+    category="meshy",
+    destructive=True,
+    main_thread=False,
+)
+def meshy_delete_task(task_id: str) -> ToolResult:
+    try:
+        data = _client().delete_task(task_id)
+        return ToolResult(ok=True, data=data, message=f"已删除 Meshy 任务 {task_id}")
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_list_usage",
+    readonly=True,
+    description=(
+        "查询 Meshy 用量记录（默认近 30 天、来源 api）。"
+        "start_time / end_time 为 RFC 3339。endpoints、status、sources 为逗号分隔。"
+    ),
+    parameters=obj_schema(
+        {
+            "start_time": {"type": "string"},
+            "end_time": {"type": "string"},
+            "endpoints": {"type": "string"},
+            "status": {"type": "string", "enum": ["SUCCEEDED", "FAILED"]},
+            "sources": {"type": "string", "description": "api,web,agent"},
+            "page_num": {"type": "integer", "default": 1},
+            "page_size": {"type": "integer", "default": 10},
+        },
+    ),
+    category="meshy",
+    main_thread=False,
+)
+def meshy_list_usage(
+    start_time: str = "",
+    end_time: str = "",
+    endpoints: str = "",
+    status: str = "",
+    sources: str = "",
+    page_num: int = 1,
+    page_size: int = 10,
+) -> ToolResult:
+    try:
+        data = _client().list_usage(
+            start_time=start_time,
+            end_time=end_time,
+            endpoints=endpoints,
+            status=status,
+            sources=sources,
+            page_num=int(page_num or 1),
+            page_size=int(page_size or 10),
+        )
+        return ToolResult(ok=True, data=data, message="已获取 Meshy 用量记录")
+    except Exception as e:
+        return _err(e)
+
+
+@tool(
+    name="meshy_get_task",
+    readonly=True,
+    description=(
+        "查询 Meshy 任务状态与结果 URL。读取统一走 GET /v2/tasks/{id}。"
+        f"kind 用于标注类型，可选: {', '.join(_KIND_ENUM)}。"
     ),
     parameters=obj_schema(
         {
@@ -949,6 +1921,7 @@ def meshy_get_task(kind: str, task_id: str) -> ToolResult:
 
 @tool(
     name="meshy_wait_task",
+    readonly=True,
     description=(
         "轮询 Meshy 任务直至 SUCCEEDED/FAILED（在工作线程执行，不卡 Maya 主线程）。"
         "成功后返回 model_urls 等，可再 meshy_import_to_maya。"
@@ -2006,6 +2979,7 @@ def meshy_import_to_maya(
 
 @tool(
     name="meshy_balance",
+    readonly=True,
     description="查询 Meshy 账户积分余额。配置 API Key 后可用来测试连接。",
     parameters=obj_schema({}),
     category="meshy",

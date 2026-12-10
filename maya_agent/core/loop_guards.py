@@ -26,32 +26,16 @@ def tool_signature(name: str, arguments_json: str) -> str:
 
 
 def _is_readonly_name(name: str) -> bool:
+    """Unknown tools are treated as writable so they are not deduped."""
     reg = get_tool(name)
-    if reg is not None:
-        try:
-            from maya_agent.core.agent_mode import is_readonly_tool
+    if reg is None:
+        return False
+    try:
+        from maya_agent.core.agent_mode import is_readonly_tool
 
-            return bool(is_readonly_tool(reg))
-        except Exception:
-            pass
-    # Fallback prefixes when registry not loaded
-    prefixes = (
-        "get_",
-        "list_",
-        "check_",
-        "preflight_",
-        "describe_",
-        "lookup_",
-        "search_",
-        "capture_",
-        "read_",
-        "web_search",
-        "fetch_",
-        "generate_chart",
-        "verify_",
-        "path_info",
-    )
-    return any(name.startswith(p) or name == p for p in prefixes)
+        return bool(is_readonly_tool(reg))
+    except Exception:
+        return False
 
 
 @dataclass

@@ -87,8 +87,12 @@ class ToolsPanel(QtWidgets.QWidget):
         if tool:
             import json
 
+            access_key = (
+                "tools.access_readonly" if tool.readonly else "tools.access_writable"
+            )
             self.tool_desc.setPlainText(
-                f"{tool.name}\n{t('tools.category', category=tool.category)}\n\n"
+                f"{tool.name}\n{t('tools.category', category=tool.category)}\n"
+                f"{t(access_key)}\n\n"
                 f"{tool.description}\n\n"
                 f"{t('tools.params')}\n"
                 f"{json.dumps(tool.parameters, ensure_ascii=False, indent=2)}"

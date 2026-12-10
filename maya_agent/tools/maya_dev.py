@@ -101,6 +101,7 @@ def _truncate(text: str, limit: int = 12000) -> str:
 
 @tool(
     name="get_maya_dev_env",
+    readonly=True,
     description=(
         "获取 Maya 工具开发环境信息：版本、Python、脚本路径、插件路径、当前工程。"
         "开始编写/调试 Maya 工具前建议先调用。"
@@ -141,6 +142,7 @@ def get_maya_dev_env() -> ToolResult:
 
 @tool(
     name="lookup_cmds_help",
+    readonly=True,
     description=(
         "查询 maya.cmds 命令的官方帮助（语法、标志、示例）。"
         "写工具前用此确认 API，避免猜错 flag 名称。"
@@ -188,6 +190,7 @@ def lookup_cmds_help(command: str, language: str = "python") -> ToolResult:
 
 @tool(
     name="search_cmds",
+    readonly=True,
     description=(
         "按关键词搜索 maya.cmds 可用命令（名称包含关键词）。"
         "不确定用哪个 API 时先搜索，再 lookup_cmds_help。"
@@ -292,6 +295,7 @@ def _resolve_api_symbol(query: str):
 
 @tool(
     name="lookup_api_help",
+    readonly=True,
     description=(
         "查询 Maya Python API 2.0（maya.api.OpenMaya / OpenMayaAnim 等）类与方法的文档。"
         "写 MFnSkinCluster.setWeights 这类 OpenMaya 代码前用此确认签名，不要猜 list vs MIntArray。"
@@ -380,6 +384,7 @@ def lookup_api_help(query: str) -> ToolResult:
 
 @tool(
     name="inspect_node",
+    readonly=True,
     description=(
         "检查节点/对象：类型、长名、父级、关键属性值。"
         "开发针对特定节点类型的工具时用于摸清属性与连接。"
@@ -461,6 +466,7 @@ def inspect_node(
 
 @tool(
     name="list_node_types",
+    readonly=True,
     description="按关键词过滤 Maya 节点类型（用于确认工具应处理的 nodeType）。",
     parameters=obj_schema(
         {
@@ -496,6 +502,7 @@ def list_node_types(keyword: str = "", limit: int = 50) -> ToolResult:
 
 @tool(
     name="validate_python",
+    readonly=True,
     description=(
         "检查 Python 代码：默认做 ast 语法解析；"
         "check_cmds=True 时额外静态检查 cmds.xxx(...) 的关键字参数是否出现在 help 旗标中"
@@ -664,6 +671,7 @@ def _static_check_cmds_calls(tree: ast.AST):
 
 @tool(
     name="read_script_file",
+    readonly=True,
     description=(
         "读取本地脚本文件内容（.py/.mel 等）。用于审阅或在已有工具上迭代。"
         "底层复用通用文件读取；相对路径优先相对 userScriptDir。"
@@ -784,6 +792,7 @@ def write_script_file(
 
 @tool(
     name="list_script_files",
+    readonly=True,
     description=(
         "列出脚本目录下的文件（默认 Maya userScriptDir）。"
         "通用目录浏览请用 list_directory。"
@@ -1330,6 +1339,7 @@ def create_shelf_button(
 
 @tool(
     name="list_shelves",
+    readonly=True,
     description="列出 Maya Shelf 名称，并可返回指定 Shelf 上的按钮标签。",
     parameters=obj_schema(
         {
@@ -1380,6 +1390,7 @@ def list_shelves(shelf: str = "") -> ToolResult:
 
 @tool(
     name="list_plugins",
+    readonly=True,
     description="列出已加载或全部插件；可用于工具依赖检查（如 fbxmaya、objExport）。",
     parameters=obj_schema(
         {

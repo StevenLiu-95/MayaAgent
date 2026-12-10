@@ -373,6 +373,7 @@ def _workflow_checklist() -> List[Dict[str, str]]:
 
 @tool(
     name="adv_rig_status",
+    readonly=True,
     description=(
         "检查 AdvancedSkeleton 是否可用、场景绑定阶段，并返回下一步推荐动作（next）。"
         "开始 ADV 绑定前先调用；也可在中途用来决定调用 adv_next_step 还是 adv_auto_rig。"
@@ -424,6 +425,7 @@ def adv_rig_status() -> ToolResult:
 
 @tool(
     name="adv_list_fit_templates",
+    readonly=True,
     description=(
         "列出 AdvancedSkeleton FitSkeleton 模板（biped / bipedGame / UE5 / cat / dragon 等）。"
         "选模板后交给 adv_import_fit_skeleton 或 adv_auto_rig(template=...)."

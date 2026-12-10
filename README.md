@@ -1,25 +1,26 @@
 # Maya Agent
 
-**v2.0.0** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **235 个工具 / 18 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
+**v2.0.0** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **258 个工具 / 21 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
 
 ## 核心能力
 
 | 能力 | 说明 |
 | ---- | ---- |
-| **工具调用 Agent** | 235 个内置工具（18 个类别）；LLM 规划 → 执行 → 流式回写；单轮可多步工具（默认最多 30 轮，设置里可调至 100） |
+| **工具调用 Agent** | 258 个内置工具（21 个类别）；LLM 规划 → 执行 → 流式回写；单轮可多步工具（默认最多 30 轮，设置里可调至 100） |
 | **游戏工作流覆盖** | 场景 / 建模 / UV / 绑骨蒙皮 / 动画 / 材质 / 灯光 / 导出（FBX·OBJ·USD·ABC）/ 游戏管线 / 本地文件 / 数据分析 |
-| **原生自动绑骨** | **15 种**模板骨架（biped、bipedGame、UE4/UE5、猫、龙、鸟、马、大猩猩、鱼、昆虫、恐龙、载具、previs 等）+ SkinCage 几何代理蒙皮 + FK/IK 控制器；一键 `auto_rig_character`，**不依赖** AdvancedSkeleton（仅在明确要求且已安装时可用 `adv_*`） |
+| **原生自动绑骨** | **15 种**模板骨架（biped、bipedGame、bipedBendy、UE4、UE5、猫、龙、鸟、马、大猩猩、鱼、昆虫、恐龙、载具、previs）+ SkinCage 几何代理蒙皮 + FK/IK 控制器；一键 `auto_rig_character`，**不依赖** AdvancedSkeleton（仅在明确要求且已安装时可用 `adv_*`） |
 | **蒙皮与权重** | 11 个权重工具（读取/写入/分析/裁剪/归一/限制影响数/镜像/平滑/对齐/复制/迁移）；`skin_pipeline` 支持烘焙世界姿态、拆皮与清场；Meshy/Tripo 错位资产可自动对齐并同步 `bindPreMatrix` |
 | **视觉理解** | 对话可附带参考图；视觉模型可 `capture_viewport`（单视角）/ `capture_viewport_views`（多视角）/ `render_still`（静帧）截取视口核对，也可 `search_images` / `fetch_image` 拉取网络参考图；设置中可切换「图片输入」策略 |
 | **网络检索** | `web_search` / `fetch_webpage` / `search_images` / `fetch_image` / `fetch_images`；无需搜索 API Key（DuckDuckGo/Bing 抓取 + Wikipedia 摘要），可在配置 `web.enabled` 关闭 |
 | **数据可视化** | `generate_chart` 生成折线/柱状/箱线/散点/直方/饼图，图表自动嵌入回复正文，适合数值对比、权重分布、性能统计 |
 | **多模型** | 默认 DeepSeek；另含 OpenAI / Grok (xAI) / Azure OpenAI / Claude / Gemini、通义千问、智谱 GLM、Kimi、豆包、百川、硅基流动、Cursor 代理、Ollama 与自定义 OpenAI 兼容接口，共 **15 家** |
-| **云端 AI 3D** | **Meshy（16 工具）/ Tripo（27 工具）/ 腾讯混元3D（20 工具）**：文/图/多视图生 3D、贴图、减面、UV、绑骨、动画与格式转换；任务轮询后下载 FBX 并导入 Maya |
-| **Maya 内嵌 UI** | 停靠深色面板：**对话 / 模型 / 设置 / 工具 / 帮助** 五个页签；紧凑输入区；发送与停止合并为同一按钮（绿 / 红）；Enter 发送、Shift+Enter 换行；Ctrl+V 粘贴截图、拖入文件附件 |
-| **Agent / Ask / Plan 模式** | 对话栏可切换：**Agent**（全工具）、**Ask**（只读调研）、**Plan**（先 `create_plan` 出步骤卡片，用户「批准执行」后再改场景）；工具按模式白名单裁剪，执行器二次拦截；MCP `mayaagent_chat` 可传 `mode` |
+| **云端 AI 3D** | **Meshy（30 工具，API v2）/ Tripo（27 工具）/ 腾讯混元3D（20 工具）**：文/图/多视图生 3D、贴图、减面、改形、UV、绑骨、动画库与文/视频生动作、图像、3D 打印检查/修复/拆件/多色、浮雕与格式转换；任务轮询后下载并导入 Maya |
+| **Maya 内嵌 UI** | 停靠深色面板六个页签：**对话 / 模型 / 设置 / 工具 / 扩展 / 帮助**；紧凑输入区；发送与停止合并为同一按钮（绿 / 红）；Enter 发送、Shift+Enter 换行；Ctrl+V 粘贴截图、拖入文件附件；输入 `@` 可提及工具、场景对象或历史会话 |
+| **Agent / Ask / Plan 模式** | 对话栏可切换：**Agent**（可改场景）、**Ask**（只读调研）、**Plan**（先 `create_plan` 出步骤卡片，用户「批准执行」后再改场景）。模式白名单在发给模型前裁剪，执行器再拦一次；Ask 与 Plan 规划阶段不开 Undo chunk。MCP `mayaagent_chat` 可传 `mode` |
+| **分层工具暴露** | 默认 `agent.tool_exposure=layered`：每轮只把核心工具交给模型（场景查询、`search_tools` / `list_tool_categories` / `activate_tool_pack` / `activate_tools`、Skills、`execute_python` 等）。领域工具靠 `read_skill`（按 Skill 的 `allowed-tools` 或 `metadata.categories` 激活）或 `activate_tool_pack` 在**本轮**打开。设为 `full` 则一次给出当前模式允许的全部工具。工具页签仍浏览完整注册表 |
 | **上下文压缩与环路守卫** | 发给 LLM 时自动压缩较旧的工具结果（会话 sidecar 仍存全文）；同轮只读工具去重、连续相同调用熔断（可在 `agent.context_compress` / `agent.loop_guard` 关闭） |
-| **User Rules** | 「扩展」页或项目 `rules/*.md` 写持久规范（命名/轴向/导出等），自动注入 system prompt；`_` 开头为草稿不注入；不覆盖 Ask/危险确认 |
-| **Agent Skills** | 兼容 [agentskills.io](https://agentskills.io/specification) 的 `SKILL.md` 包；内置工作流在 `resources/skills/`（建模/UV/绑骨/云端 3D 等，`read_skill` 会激活对应工具类别）；用户目录（默认同级 `MayaAgentSkills`）可覆盖同名包；与 User Rules 独立 |
+| **User Rules** | 「扩展」页写入 `%APPDATA%/MayaAgent/user_rules.json`，或在项目 `rules/*.{md,txt}` 放持久规范（命名/轴向/导出等），自动注入 system prompt；`_` 开头的文件是草稿，不注入；不覆盖 Ask 只读限制与危险确认 |
+| **Agent Skills** | 兼容 [agentskills.io](https://agentskills.io/specification) 的 `SKILL.md` 包。内置 9 个：`procedural-modeling`、`game-asset-uv`、`character-rigging`、`advanced-skeleton`、`data-visualization`、`maya-tool-dev`、`meshy-3d`、`tripo-3d`、`hunyuan-3d`（`resources/skills/`）。`read_skill` 会加载工作流并激活对应工具；用户目录（默认同级 `MayaAgentSkills`）同名包覆盖内置；与 User Rules 独立 |
 | **会话随场景** | 多会话管理；自动 sidecar 保存为 `场景文件.mayaagent.json`（与场景同目录，随工程拷贝）；未命名场景暂存临时目录，保存后迁移 |
 | **检查点** | 每轮 AI 回答结束时（自动，或在设置中改为手动）在对话轮次之间添加检查点：保存**场景快照 + 对话位置 + AI 记忆位置**，可命名；**回退**＝恢复场景并回退对话与 AI 记忆（可配置回退前确认），**分支**＝保留当前场景，用检查点之前的对话创建新会话；快照存于 `<临时目录>/checkpoints/`，每会话保留最近 `agent.checkpoint_max` 份 |
 | **安全可逆** | 场景类工具在 Maya 主线程执行（网络/文件类工具不阻塞主线程）；整轮 Undo 块（一轮修改一次 Ctrl+Z 回退，MCP 侧 `mayaagent_undo`）；危险操作确认；本地文件读写白名单；默认不擅自新建或保存场景 |
@@ -138,8 +139,8 @@ maya_agent.reload()   # 改代码后重装菜单并打开面板
 | **对话** | 多会话（新建 / 重命名 / 删除 / 切换）、流式回复、思考过程、工具卡片（进度/参数/结果/图片）、可点击选项按钮、快捷指令芯片、图片与文件附件、发送/停止合并按钮 |
 | **模型** | 4 个子页：**LLM**（连接 / 生成 / 行为 / 限制，含测试连接）、**Meshy**、**Tripo**、**混元**（启用开关 + 密钥 + 测试连接/余额） |
 | **设置** | 语言、字体族、整体缩放（75–175%）、临时文件目录、检查点（自动/手动添加、回退前确认）、AdvancedSkeleton 路径与检测、MCP Bridge（开关/端口/确认模式/启停/复制配置） |
+| **工具** | 按类别浏览全部已注册工具（不受分层暴露裁剪）；双击工具名在输入框插入 `@tool:名称` 提及，发送时展开为该工具的说明与分类；下方显示说明与参数 |
 | **扩展** | User Rules + Agent Skills：规则注入开关/编辑；Skills 目录（留空为同级 `MayaAgentSkills`）、列表刷新与打开目录 |
-| **工具** | 按类别浏览全部工具；双击工具名插入输入框（「请调用工具 X」）；右侧/下方显示说明与参数 |
 | **帮助** | 快速上手、对话与模型设置说明、扩展/Skills、MCP 接入、内置工具一览、安全约定、菜单与重载 |
 
 入口：菜单 **Maya Agent → 打开面板**，或工具架 **Agent** 按钮。停靠模式下默认停靠到「属性编辑器」标签组右侧。
@@ -188,7 +189,7 @@ maya_agent.reload()   # 改代码后重装菜单并打开面板
 
 - 「帮我查 `polyReduce` 的参数，写一个可复用的 Maya 工具脚本，校验后保存到 scripts 目录，并在工具架创建按钮」
 
-## 内置工具（235 个 / 18 类）
+## 内置工具（258 个 / 21 类）
 
 | 类别 | 数量 | 代表工具 |
 | ---- | ---- | ---- |
@@ -205,17 +206,20 @@ maya_agent.reload()   # 改代码后重装菜单并打开面板
 | 本地文件 files | 10 | `get_workspace_info`、`list_directory`、`path_info`、`read_text_file`、`write_text_file`、`copy_file`、`delete_path`、`list_chat_images`、`save_chat_images`、`list_chat_files` |
 | 数据分析 analysis | 1 | `generate_chart`（line / bar / box / scatter / hist / pie） |
 | 网络检索 web | 5 | `web_search`、`fetch_webpage`、`search_images`、`fetch_image`、`fetch_images` |
-| Meshy meshy | 16 | 文/图/多视图生 3D、贴图、减面、转换、UV、绑骨、动画、任务查询/下载/导入、余额 |
+| Meshy meshy | 30 | 文/图/多视图生 3D（v2 一次生成）、文生图/图生图、贴图、减面、改形、转换、缩放、UV、绑骨与预检、动画库、文/视频生动作、打印分析/修复/拆件/多色、浮雕、任务查询/列表/删除、用量、下载/导入、余额 |
 | Tripo tripo | 27 | 文/图/多视图生 3D、图像链路、贴图/转换/分割/补洞/减面、绑骨/重定向/动画、上传/任务/下载/导入、余额/用量、权重与动画安全迁移 |
 | 混元3D hunyuan | 20 | Pro/Rapid 文/图/多视图、人物模板、贴图/减面/部件/UV、自动绑骨、文生动作、任务查询/转换/下载/导入、连接测试 |
 | 脚本 scripting | 3 | `execute_python`（atomic 默认回滚）、`execute_mel`、`generate_python_snippet` |
 | 工具开发 maya_dev | 18 | `lookup_cmds_help`、`search_cmds`、`lookup_api_help`、`validate_python`、`run_python_file`、`write_script_file`、`scaffold_maya_tool`、`create_shelf_button`、`list_plugins`、`load_or_unload_plugin` 等 |
+| 发现 discovery | 4 | `list_tool_categories`、`search_tools`、`activate_tool_pack`、`activate_tools` |
+| Skills skills | 3 | `list_skills`、`read_skill`、`read_skill_resource` |
+| 计划 plan | 2 | `create_plan`、`update_plan_step` |
 
-> 说明：工具会按可用性动态裁剪——未配置密钥的 Meshy/Tripo/混元工具、未安装的 ADV 工具、以及不支持视觉的模型下的截图/搜图工具不会出现在模型工具列表中；系统提示词中的对应章节也会同步隐藏。`destructive` 工具（删除、解包、打开场景、执行脚本等）在开启「危险操作前确认」时会先弹窗。
+> 说明：上表是注册表全量。发给模型的列表还会再裁三道——可用性（未配置密钥的 Meshy/Tripo/混元、未安装的 ADV、当前模型不能看图时的截图/搜图）、模式白名单（Ask / Plan）、以及默认的分层暴露（`layered` 时未激活的领域工具不出现；`full` 跳过这一道）。系统提示词里对应章节会随可用性隐藏。MCP 的 `GET /v1/tools` 是可用性门控后的完整目录，不走分层路由器；`mayaagent_chat` 与面板走同一套暴露规则。`destructive` 工具（删除、解包、打开场景、执行脚本等）在开启「危险操作前确认」时会先弹窗。
 
 ## MCP
 
-在 **Cursor / VS Code / Claude Desktop** 等支持 MCP 的 IDE 中控制当前 Maya 会话：工具列表与 MayaAgent 面板共用同一注册表、同一系统提示词与同一撤销语义。
+在 **Cursor / VS Code / Claude Desktop** 等支持 MCP 的 IDE 中控制当前 Maya 会话：与面板共用同一注册表、同一系统提示词与同一撤销语义。IDE 里直接调用的是可用性门控后的完整工具目录；`mayaagent_chat` 则走面板同一套模式白名单和分层暴露。
 
 ### 步骤
 
@@ -277,7 +281,7 @@ MCP 连接时会把与面板相同的系统提示词（`resources/prompts/system
                     │
                     ├─ AgentWorker（QThread）──► core/MayaAgent.chat() 生成器
                     │        │                      ├─► llm/*Provider（httpx，流式）
-                    │        │                      ├─► core/ToolExecutor ──► tools/registry（235 个）
+                    │        │                      ├─► core/ToolExecutor ──► tools/registry（258 个）
                     │        │                      │        └─ 危险确认 / undo chunk / 主线程 marshal
                     │        │                      └─► memory / session sidecar / undo / system_prompt
                     │        └─ 事件字典（text/thinking/tool_*/done/stopped/error）经 Qt Signal 回主线程
@@ -288,7 +292,7 @@ MCP 连接时会把与面板相同的系统提示词（`resources/prompts/system
 - **Agent 循环**：`MayaAgent.chat()` 是同步生成器状态机，`yield` 事件驱动流式文本、工具轮、进度与结束；工具串行执行，取消为协作式（`threading.Event` + 检查点）。
 - **线程模型**：Maya 主线程（UI/场景操作）→ QThread（Agent 循环）→ 每工具 side thread（长网络任务可边跑边报进度）→ 需要 `maya.cmds` 时 `executeInMainThreadWithResult` 跳回主线程。
 - **可逆性**：一轮内首次工具调用时打开整轮 undo chunk，所有修改折叠为一次 Ctrl+Z；MCP 侧对应 `mayaagent_undo`。
-- **能力降级**：ADV 是否安装、云服务是否有密钥、模型是否支持视觉，会同时影响「工具列表 + 系统提示章节 + 运行环境说明」三处。
+- **能力降级**：ADV 是否安装、云服务是否有密钥、模型是否支持视觉，会同时影响「工具列表 + 系统提示章节 + 运行环境说明」三处。面板对话默认再套一层 `ToolRouter`（`agent.tool_exposure=layered`）：常驻核心工具，其余类别要在本轮激活后才进入 schema；执行器对未激活工具直接拒绝。MCP 直调工具目录不做这层裁剪。
 - **会话模型**：`memory`（给模型看，按条数窗口裁剪）与 `ui_blocks`（给界面看）各存一份，统一写入场景 sidecar。
 
 ## 数据与配置目录
@@ -298,6 +302,7 @@ MCP 连接时会把与面板相同的系统提示词（`resources/prompts/system
 | `<项目>/config/default_config.json` | 默认配置（运行时加载，无第三方依赖）；`default_config.yaml` 为同内容的人类可读版本，JSON 缺失时才兜底 |
 | `%APPDATA%/MayaAgent/settings.json` | 用户设置（深合并覆盖默认；语言、模型、UI、Agent、Maya、Bridge 等） |
 | `%APPDATA%/MayaAgent/secrets.json` | API Key（优先级高于环境变量） |
+| `%APPDATA%/MayaAgent/user_rules.json` | 「扩展」页编辑的 User Rules（与项目 `rules/` 合并后注入 system prompt） |
 | `%APPDATA%/MayaAgent/bridge.json` | MCP 发现文件（Maya 启动 MCP 时写入） |
 | `%APPDATA%/MayaAgent/logs/maya_agent.log` | 运行日志 |
 | `<场景文件>.mayaagent.json` | 会话 sidecar（与场景同目录）；未命名场景暂存临时目录 |
@@ -318,14 +323,17 @@ MayaAgent/
 │   ├── bridge/                  # 本地 HTTP 桥（工具 + 远程 Agent + 发现文件）
 │   ├── core/                    # Agent 循环、记忆、执行器、Undo、会话、提示词
 │   ├── llm/                     # 多厂商 LLM / 视觉适配（OpenAI 兼容 / Anthropic / Gemini / Cursor）
-│   ├── tools/                   # 235 个 Maya 工具（建模/UV/绑定/蒙皮/动画/云 3D/文件/开发）
-│   ├── ui/                      # Qt 面板（对话 / 模型 / 设置 / 工具 / 帮助）
+│   ├── tools/                   # 258 个 Maya 工具（建模/UV/绑定/蒙皮/动画/云 3D/文件/发现/Skills/计划）
+│   ├── ui/                      # Qt 面板（对话 / 模型 / 设置 / 工具 / 扩展 / 帮助）
 │   ├── plugin/                  # 菜单、工具架、场景钩子
+│   ├── i18n/                    # 界面文案（10 种语言）
 │   └── utils/                   # 配置、路径、日志、Maya / Qt / 线程兼容
 ├── resources/
-│   ├── prompts/                 # 系统提示词（面板与 MCP 共用）
+│   ├── prompts/                 # 系统提示词（面板与 MCP 共用，`system_zh.md`）
 │   ├── locales/                 # 10 种界面语言
+│   ├── skills/                  # 9 个内置 Agent Skills
 │   └── maya_plugin/             # 自动加载插件模板
+├── rules/                       # 项目级 User Rules（`*.md` / `*.txt`，`_` 开头不注入）
 ├── scripts/
 │   ├── maya_mcp.py              # MCP stdio 代理（系统 Python）
 │   ├── install_engine.py        # 安装器/bat 统一引擎（mayapy 可跑）
@@ -366,8 +374,11 @@ MayaAgent/
 | `python scripts/test_bridge_protocol.py` | HTTP 桥协议 / 鉴权 |
 | `python scripts/test_mcp_proxy.py` | MCP 代理链路 |
 | `python scripts/test_memory.py`、`test_vision_messages.py`、`test_chat_blocks.py`、`test_linkify.py` | 记忆、视觉消息、聊天渲染块、链接解析 |
-| `python scripts/test_tripo_client_unit.py`、`test_meshy_upload_timeout.py`、`test_hunyuan_client_unit.py` | 云 3D 客户端离线单测 |
+| `python scripts/test_tripo_client_unit.py`、`test_meshy_upload_timeout.py`、`test_meshy_v2_unit.py`、`test_hunyuan_client_unit.py` | 云 3D 客户端离线单测（含 Meshy API v2 请求形态） |
 | `python scripts/test_charts.py`、`test_web_tools.py`、`test_uv_helpers_unit.py`、`test_bind_prematrix_sync.py`、`test_install_chain.py` | 图表、网络工具、UV helper、绑定矩阵、安装链 |
+| `python scripts/test_tool_exposure_unit.py`、`test_agent_mode.py` | 分层工具暴露与 Agent / Ask / Plan 白名单 |
+| `python scripts/test_skills_unit.py`、`test_bundled_skills_unit.py`、`test_user_rules.py` | Skills 发现与覆盖、User Rules 注入 |
+| `python scripts/test_mentions.py`、`test_context_guards.py`、`test_i18n_coverage.py` | `@` 提及展开、上下文压缩与环路守卫、界面文案覆盖 |
 
 ## 故障排查
 

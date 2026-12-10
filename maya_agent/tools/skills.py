@@ -13,6 +13,7 @@ def _skills_disabled() -> bool:
 
 @tool(
     name="list_skills",
+    readonly=True,
     description=(
         "List installed Agent Skills (name, description, path, flags). "
         "Use when checking which skills are available or before read_skill. "
@@ -69,6 +70,7 @@ def list_skills(
 
 @tool(
     name="read_skill",
+    readonly=True,
     description=(
         "Load the full instructions from an installed skill's SKILL.md. "
         "Call when a task matches a skill description from the available_skills catalog."
@@ -115,6 +117,7 @@ def read_skill(name: str) -> ToolResult:
 
 @tool(
     name="read_skill_resource",
+    readonly=True,
     description=(
         "Read a text file inside a skill package (relative path from the skill root), "
         "e.g. references/guide.md or scripts/helper.py."

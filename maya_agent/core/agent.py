@@ -47,7 +47,7 @@ from maya_agent.llm.base import (
 )
 from maya_agent.llm.image_codec import MAX_IMAGES
 from maya_agent.llm.registry import create_provider
-from maya_agent.tools.registry import ToolResult, ensure_tools_loaded
+from maya_agent.tools.registry import ToolResult, ensure_tools_loaded, get_tool
 from maya_agent.utils.config import get_config
 from maya_agent.utils.logger import get_logger
 from maya_agent.utils.maya_compat import in_maya
@@ -236,7 +236,7 @@ class MayaAgent:
             auto_undo = False
         final_text = ""
         turn_opened = False
-        had_tools = False
+        had_writes = False
         turn_usage: Dict[str, int] = {}
         llm_calls = 0
         loop_guard = TurnLoopGuard.from_config(cfg)
@@ -268,12 +268,23 @@ class MayaAgent:
             nonlocal turn_opened
             if not turn_opened:
                 return None
-            self.undo.end_turn(had_edits=had_tools)
+            self.undo.end_turn(had_edits=had_writes)
             turn_opened = False
             return {
                 "type": "undo_ready",
                 "can_undo": bool(self.undo.can_undo),
             }
+
+        def _prepare_undo(name: str) -> None:
+            """Open the turn chunk only when a writable tool is about to run."""
+            nonlocal turn_opened, had_writes
+            reg = get_tool(name)
+            if reg is None or reg.readonly:
+                return
+            had_writes = True
+            if auto_undo and not turn_opened:
+                self.undo.begin_turn()
+                turn_opened = True
 
         def _emit_cancelled(partial: str = "") -> Dict[str, Any]:
             nonlocal turn_opened
@@ -388,10 +399,6 @@ class MayaAgent:
                         stopped = _emit_cancelled(resp.content or "")
                         yield stopped
                         return stopped.get("stop_notice") or ""
-                    if auto_undo and not turn_opened:
-                        self.undo.begin_turn()
-                        turn_opened = True
-                    had_tools = True
                     tc_payload = []
                     for idx, tc in enumerate(resp.tool_calls):
                         call_id = tc.id or f"call_{idx}"
@@ -432,6 +439,7 @@ class MayaAgent:
                             vision_ok=vision_ok,
                             vision_batch=vision_batch,
                             loop_guard=loop_guard,
+                            prepare_undo=_prepare_undo,
                         )
                     if self.is_cancelled():
                         stopped = _emit_cancelled(resp.content or "")
@@ -485,7 +493,7 @@ class MayaAgent:
             return msg
         except Exception as e:
             if turn_opened:
-                self.undo.end_turn(had_edits=had_tools)
+                self.undo.end_turn(had_edits=had_writes)
                 turn_opened = False
             # Re-raise after closing undo; outer UI maps unexpected errors.
             # Also surface a stopped tip when this is an LLM-path failure already handled above.
@@ -493,7 +501,7 @@ class MayaAgent:
         finally:
             # Safety: never leave an open Maya undo chunk behind
             if turn_opened:
-                self.undo.end_turn(had_edits=had_tools)
+                self.undo.end_turn(had_edits=had_writes)
             try:
                 reset_exposure_router(router_token)
             except Exception:
@@ -539,10 +547,13 @@ class MayaAgent:
         vision_ok: bool = False,
         vision_batch: Optional[List[ImageAttachment]] = None,
         loop_guard: Optional[TurnLoopGuard] = None,
+        prepare_undo: Optional[Callable[[str], None]] = None,
     ) -> Generator[Dict[str, Any], None, None]:
         if self.on_tool_start:
             self.on_tool_start(tc.name, tc.arguments)
         yield {"type": "tool_start", "name": tc.name, "arguments": tc.arguments}
+        if prepare_undo is not None:
+            prepare_undo(tc.name or "")
 
         # Run the handler on a side thread so progress events can be yielded
         # while long polls (e.g. Meshy wait) are in flight.

@@ -102,6 +102,8 @@ class ToolSpec:
     name: str
     description: str
     parameters: Dict[str, Any]  # JSON Schema
+    # Not sent to LLM providers. The MCP bridge copies this into readOnlyHint.
+    readonly: bool = False
 
     def to_openai(self) -> Dict[str, Any]:
         return {

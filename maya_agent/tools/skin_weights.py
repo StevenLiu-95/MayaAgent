@@ -255,6 +255,7 @@ def _resolve_meshes(meshes: Optional[List[str]]) -> List[str]:
 
 @tool(
     name="get_skin_weights",
+    readonly=True,
     description=(
         "读取网格 skinCluster 权重。默认返回影响骨列表、每骨权重总和、使用的最大影响数；"
         "include_per_vertex=true 或指定 vertex_indices 时才返回逐顶点字典（大网格请抽样，避免撑爆上下文）。"
@@ -472,6 +473,7 @@ def set_skin_weights(
 
 @tool(
     name="analyze_skin_weights",
+    readonly=True,
     description=(
         "蒙皮权重体检：权重和≠1、零权重顶点、单点影响数>max_influences、"
         "每骨权重总和、以及『顶点距离影响骨过远』的泄漏样本。"

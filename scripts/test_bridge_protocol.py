@@ -155,6 +155,9 @@ def test_http_server_health_auth() -> None:
         names = {t.get("name") for t in tools if isinstance(t, dict)}
         # scene tools should be present when modules load
         assert any(names), "empty tool names"
+        by_name = {t["name"]: t for t in tools if isinstance(t, dict) and t.get("name")}
+        assert by_name["get_scene_info"]["readonly"] is True
+        assert by_name["create_primitive"]["readonly"] is False
 
         req = urllib.request.Request(
             f"{base}/v1/system-prompt",

@@ -90,6 +90,17 @@ def match_route(method: str, path: str) -> Optional[str]:
     return None
 
 
+def tool_spec_to_bridge_dict(spec: Any) -> Dict[str, Any]:
+    """One tool for ``GET /v1/tools``. ``readonly`` maps to MCP ``readOnlyHint``."""
+    params = getattr(spec, "parameters", None) or {"type": "object", "properties": {}}
+    return {
+        "name": getattr(spec, "name", "") or "",
+        "description": getattr(spec, "description", "") or "",
+        "parameters": params,
+        "readonly": bool(getattr(spec, "readonly", False)),
+    }
+
+
 def tool_specs_to_openai_dicts(specs: List[Any]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     for spec in specs:

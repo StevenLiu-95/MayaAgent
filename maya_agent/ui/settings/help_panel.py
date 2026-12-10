@@ -344,9 +344,13 @@ def create_help_panel(parent=None):
         (
             "meshy",
             "help.tools.cat.meshy",
-            "meshy_text_to_3d（preview→refine）、meshy_image_to_3d（可复用对话附图）、"
-            "meshy_multi_image_to_3d、meshy_retexture、meshy_remesh、meshy_convert、meshy_resize、"
-            "meshy_uv_unwrap、meshy_rig、meshy_animate、meshy_list_animations、meshy_get_task、"
+            "meshy_text_to_3d（API v2 一次生成）、meshy_image_to_3d（可复用对话附图）、"
+            "meshy_multi_image_to_3d、meshy_text_to_image、meshy_image_to_image、"
+            "meshy_retexture、meshy_remesh、meshy_convert、meshy_resize、meshy_uv_unwrap、"
+            "meshy_model_edit、meshy_rig、meshy_rig_check、meshy_animate、"
+            "meshy_text_to_motion、meshy_video_to_motion、meshy_list_animations、"
+            "meshy_print_analyze、meshy_print_repair、meshy_print_split、meshy_print_multicolor、"
+            "meshy_relief、meshy_get_task、meshy_list_tasks、meshy_delete_task、meshy_list_usage、"
             "meshy_wait_task、meshy_download_model、meshy_import_to_maya、meshy_balance"
             "（需在设置中配置 Meshy API Key；绑定/转换链路要求 FBX 嵌入贴图，导入优先 FBX）",
         ),
@@ -410,7 +414,7 @@ def create_help_panel(parent=None):
         "files": ('get_workspace_info, list_directory, path_info, read_text_file, write_text_file, copy_file, delete_path, list_chat_images, save_chat_images, list_chat_files (allowlisted paths: workspace / temp / Maya user dirs)'),
         "analysis": ('generate_chart (line / bar / box / scatter / hist / pie); charts embed in the reply'),
         "web": ('web_search, fetch_webpage, search_images, fetch_image, fetch_images (no search API key; public http/https only; fetch_image* requires vision models)'),
-        "meshy": ('meshy_text_to_3d, meshy_image_to_3d, meshy_multi_image_to_3d, meshy_retexture, meshy_remesh, meshy_convert, meshy_resize, meshy_uv_unwrap, meshy_rig, meshy_animate, meshy_list_animations, meshy_get_task, meshy_wait_task, meshy_download_model, meshy_import_to_maya, meshy_balance'),
+        "meshy": ('meshy_text_to_3d (one-call v2), meshy_image_to_3d, meshy_multi_image_to_3d, meshy_text_to_image, meshy_image_to_image, meshy_retexture, meshy_remesh, meshy_convert, meshy_resize, meshy_uv_unwrap, meshy_model_edit, meshy_rig, meshy_rig_check, meshy_animate, meshy_text_to_motion, meshy_video_to_motion, meshy_list_animations, meshy_print_analyze, meshy_print_repair, meshy_print_split, meshy_print_multicolor, meshy_relief, meshy_get_task, meshy_list_tasks, meshy_delete_task, meshy_list_usage, meshy_wait_task, meshy_download_model, meshy_import_to_maya, meshy_balance'),
         "tripo": ('tripo_text_to_model, tripo_image_to_model, tripo_multiview_to_model, tripo_text_to_image, tripo_image_to_image, tripo_image_to_multiview, tripo_edit_multiview, tripo_texture, tripo_convert, tripo_mesh_segment, tripo_mesh_complete, tripo_mesh_decimate, tripo_rig_check, tripo_rig, tripo_retarget, tripo_list_animations, tripo_upload_file, tripo_get_task, tripo_wait_task, tripo_list_tasks, tripo_download, tripo_import_to_maya, tripo_balance, tripo_usage, tripo_prepare_rig_export, tripo_apply_to_meshes, tripo_apply_animation'),
         "hunyuan": ('hunyuan_text_to_3d_pro / image / multiview, rapid variants, profile templates, texture / reduce_face / part / uv, auto_rig / motions, job wait / convert / download / import_to_maya, test_connection (SecretId/SecretKey; public file_url or upstream JobId)'),
         "scripting": ('execute_python (atomic rollback default), execute_mel, generate_python_snippet'),

@@ -16,6 +16,7 @@ def _err(exc: Exception) -> ToolResult:
 
 @tool(
     name="list_directory",
+    readonly=True,
     description=(
         "列出本地目录内容。相对路径相对于 maya_agent_files 工作区"
         "（与 MayaAgent 同级）。可用于浏览 chat_images / temp / 工程目录。"
@@ -67,6 +68,7 @@ def list_directory(
 
 @tool(
     name="path_info",
+    readonly=True,
     description="查询本地路径是否存在、类型、大小、是否在可写白名单内。",
     parameters=obj_schema(
         {"path": {"type": "string"}},
@@ -90,6 +92,7 @@ def path_info(path: str) -> ToolResult:
 
 @tool(
     name="read_text_file",
+    readonly=True,
     description=(
         "读取本地文本文件（utf-8）。可用于脚本、配置、日志等。"
         "大文件会截断；默认上限约 500KB。"
@@ -213,6 +216,7 @@ def delete_path(path: str, allow_nonempty_dir: bool = False) -> ToolResult:
 
 @tool(
     name="list_chat_images",
+    readonly=True,
     description=(
         "列出最近对话中用户附图落盘后的本地路径（自动保存在 maya_agent_files/chat_images）。"
         "图生 3D 等工具可直接使用这些 path。"
@@ -287,6 +291,7 @@ def save_chat_images(limit: int = 4) -> ToolResult:
 
 @tool(
     name="list_chat_files",
+    readonly=True,
     description=(
         "列出最近对话中用户附加文件落盘后的本地路径（保存在 chat_files/）。"
         "用户通过「+」或拖入附加的非图片文件，发送后可在此查询。"
@@ -319,6 +324,7 @@ def list_chat_files(limit: int = 10) -> ToolResult:
 
 @tool(
     name="get_workspace_info",
+    readonly=True,
     description=(
         "返回 Agent 文件工作区根路径、chat_images/chat_files/temp 目录，"
         "以及可写白名单根列表。"

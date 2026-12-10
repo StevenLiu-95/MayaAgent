@@ -262,6 +262,8 @@
   "settings.ui_scale_tip": "缩放字体、按钮、间距等界面元素（100% 为默认）",
   "tools.hint": "双击工具名称可插入到对话输入框。",
   "tools.category": "类别: {category}",
+  "tools.access_readonly": "访问: 只读",
+  "tools.access_writable": "访问: 可写",
   "tools.params": "参数:",
   "help.blurb": "面向游戏开发的 Maya AI 助手。用自然语言驱动建模、UV、绑骨、动画、材质、灯光与导出；内置 200+ 个 Maya 工具，支持 15 家主流模型服务商与云端 AI 3D，兼容 Maya 2020–2026（PySide2 / PySide6）。",
   "help.meta": "内置 {tools} 个工具 · {categories} 个类别 · {providers} 家模型服务商 · {languages} 种界面语言",

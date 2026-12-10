@@ -48,6 +48,8 @@ class RegisteredTool:
     # When False, ToolExecutor runs the handler on the worker thread
     # (HTTP / long polls). Maya cmds tools must keep the default True.
     main_thread: bool = True
+    # True: no scene edit, no user-file write, no paid cloud job, no arbitrary code.
+    readonly: bool = False
 
 
 _REGISTRY: Dict[str, RegisteredTool] = {}
@@ -73,8 +75,18 @@ def tool(
     destructive: bool = False,
     requires_vision: bool = False,
     main_thread: bool = True,
+    readonly: bool = False,
 ):
-    """Register a callable as an agent tool."""
+    """Register a callable as an agent tool.
+
+    ``readonly=True`` means the handler does not change the Maya scene, write
+    or delete user files, submit a paid cloud job, or run arbitrary code.
+    Defaults to writable so an unmarked tool stays out of Ask mode.
+    """
+    if readonly and destructive:
+        raise ValueError(
+            f"工具 {name} 不能同时标记为 readonly 与 destructive"
+        )
 
     def decorator(fn: Callable[..., ToolResult]):
         _REGISTRY[name] = RegisteredTool(
@@ -86,6 +98,7 @@ def tool(
             destructive=destructive,
             requires_vision=requires_vision,
             main_thread=main_thread,
+            readonly=readonly,
         )
         return fn
 

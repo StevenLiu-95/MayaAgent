@@ -954,6 +954,7 @@ def _finish_capture(
 
 @tool(
     name="capture_viewport",
+    readonly=True,
     description=(
         "截取当前 Maya 模型视口（单视角）。"
         "机位优先级：camera_position/look_at 一定生效，此时不会再 viewFit（避免覆盖机位）；"
@@ -1260,6 +1261,7 @@ def capture_viewport(
 
 @tool(
     name="capture_viewport_views",
+    readonly=True,
     description=(
         "多视角截图（默认透视+前+侧+顶，最多 4 张）。"
         "透视相机按 bbox 球径与焦距反算距离，避免主体过小；"

@@ -15,19 +15,33 @@ from maya_agent.utils.logger import get_logger
 
 log = get_logger("maya_agent.meshy")
 
-# Logical kind → API collection path (under base_url).
+# Logical kind → API v2 create path (under base_url, which already ends in /openapi).
+# Reads go to GET /v2/tasks/{id}, not these paths.
 KIND_PATHS: Dict[str, str] = {
     "text-to-3d": "/v2/text-to-3d",
-    "image-to-3d": "/v1/image-to-3d",
-    "multi-image-to-3d": "/v1/multi-image-to-3d",
-    "retexture": "/v1/retexture",
-    "remesh": "/v1/remesh",
-    "convert": "/v1/convert",
-    "resize": "/v1/resize",
-    "uv-unwrap": "/v1/uv-unwrap",
-    "rigging": "/v1/rigging",
-    "animations": "/v1/animations",
+    "image-to-3d": "/v2/image-to-3d",
+    "multi-image-to-3d": "/v2/multi-image-to-3d",
+    "retexture": "/v2/retexture",
+    "remesh": "/v2/remesh",
+    "convert": "/v2/convert",
+    "resize": "/v2/resize",
+    "uv-unwrap": "/v2/uv-unwrap",
+    "model-edit": "/v2/model-edit",
+    "rigging": "/v2/rigging",
+    "rigging-check": "/v2/rigging/check",
+    "animations": "/v2/animations",
+    "text-to-motion": "/v2/text-to-motion",
+    "video-to-motion": "/v2/video-to-motion",
+    "text-to-image": "/v2/text-to-image",
+    "image-to-image": "/v2/image-to-image",
+    "print-multi-color": "/v2/print/multi-color",
+    "print-analyze": "/v2/print/analyze",
+    "print-repair": "/v2/print/repair",
+    "print-split": "/v2/print/split",
+    "relief": "/v2/relief",
 }
+
+TASKS_PATH = "/v2/tasks"
 
 TERMINAL_STATUSES = frozenset({"SUCCEEDED", "FAILED", "CANCELED"})
 
@@ -120,6 +134,7 @@ def filter_system_prompt_meshy(text: str) -> str:
     return "".join(out)
 
 _IMAGE_EXT = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp"}
+_VIDEO_EXT = {".mp4": "video/mp4", ".mov": "video/quicktime", ".avi": "video/x-msvideo"}
 _MODEL_EXT = {
     ".glb": "application/octet-stream",
     ".gltf": "application/octet-stream",
@@ -295,6 +310,67 @@ def resolve_image_input(*, image_url: str = "", image_path: str = "") -> str:
             return file_to_data_uri(url, as_model=False)
         return url
     raise MeshyError("需要提供 image_url 或 image_path")
+
+
+def resolve_video_input(*, video_url: str = "", video_path: str = "") -> str:
+    """Public URL or data URI for Video to Motion (mp4/mov/avi)."""
+    url = (video_url or "").strip()
+    path = (video_path or "").strip()
+    if path:
+        return _file_to_video_uri(path)
+    if url:
+        if url.startswith("data:") or url.startswith("http://") or url.startswith("https://"):
+            return url
+        if Path(url).is_file():
+            return _file_to_video_uri(url)
+        return url
+    raise MeshyError("需要提供 video_url 或 video_path")
+
+
+def _file_to_video_uri(path: str) -> str:
+    p = Path(path)
+    if not p.is_file():
+        raise MeshyError(f"文件不存在: {path}")
+    suffix = p.suffix.lower()
+    if suffix not in _VIDEO_EXT:
+        raise MeshyError("视频仅支持 mp4 / mov / avi")
+    data = base64.b64encode(p.read_bytes()).decode("ascii")
+    return f"data:{_VIDEO_EXT[suffix]};base64,{data}"
+
+
+def metadata_to_baggage(metadata: Dict[str, Any]) -> str:
+    """W3C Baggage header value for X-Meshy-Metadata."""
+    from urllib.parse import quote
+
+    parts: List[str] = []
+    for key, value in (metadata or {}).items():
+        name = str(key).strip()
+        if not name or value is None:
+            continue
+        text = str(value).strip()
+        if not text:
+            continue
+        parts.append(f"{quote(name, safe='')}={quote(text, safe='')}")
+    if len(parts) > 64:
+        raise MeshyError("metadata 最多 64 对")
+    header = ",".join(parts)
+    if len(header.encode("utf-8")) > 8192:
+        raise MeshyError("metadata 超过 8192 字节")
+    return header
+
+
+def prepare_create_payload(
+    body: Optional[Dict[str, Any]],
+) -> Tuple[Dict[str, Any], Dict[str, str]]:
+    """Split optional metadata out of the JSON body into X-Meshy-Metadata."""
+    payload = dict(body or {})
+    meta = payload.pop("metadata", None)
+    headers: Dict[str, str] = {}
+    if isinstance(meta, dict) and meta:
+        headers["X-Meshy-Metadata"] = metadata_to_baggage(meta)
+    elif meta not in (None, "", {}, []):
+        raise MeshyError("metadata 必须是对象")
+    return payload, headers
 
 
 def resolve_model_input(*, model_url: str = "", model_path: str = "") -> str:
@@ -560,6 +636,7 @@ class MeshyClient:
         params: Optional[Dict[str, Any]] = None,
         timeout: Optional[httpx.Timeout] = None,
         retries: int = 0,
+        extra_headers: Optional[Dict[str, str]] = None,
     ) -> Tuple[Any, httpx.Headers]:
         url = self._url(path)
         payload_bytes = estimate_data_uri_payload_bytes(json_body)
@@ -571,11 +648,14 @@ class MeshyClient:
 
         for attempt in range(attempts):
             try:
+                headers = self._headers()
+                if extra_headers:
+                    headers.update(extra_headers)
                 with httpx.Client(timeout=req_timeout, follow_redirects=True) as client:
                     resp = client.request(
                         method.upper(),
                         url,
-                        headers=self._headers(),
+                        headers=headers,
                         json=json_body,
                         params=params,
                     )
@@ -674,7 +754,7 @@ class MeshyClient:
         path = KIND_PATHS.get(kind)
         if not path:
             raise MeshyError(f"未知任务类型: {kind}。可选: {', '.join(sorted(KIND_PATHS))}")
-        payload = body or {}
+        payload, extra_headers = prepare_create_payload(body)
         payload_bytes = estimate_data_uri_payload_bytes(payload)
         retries = self.upload_retries if payload_bytes > 256 * 1024 else 0
         if payload_bytes > 256 * 1024:
@@ -693,6 +773,7 @@ class MeshyClient:
             json_body=payload,
             timeout=httpx_timeout_for_payload(payload_bytes, base_timeout=self.timeout),
             retries=retries,
+            extra_headers=extra_headers or None,
         )
         task_id = ""
         if isinstance(data, dict):
@@ -702,13 +783,12 @@ class MeshyClient:
         return task_id
 
     def get(self, kind: str, task_id: str) -> Tuple[Dict[str, Any], Optional[float]]:
-        path = KIND_PATHS.get(kind)
-        if not path:
-            raise MeshyError(f"未知任务类型: {kind}")
+        # kind is kept for callers; v2 reads every task on one route.
+        del kind
         tid = (task_id or "").strip()
         if not tid:
             raise MeshyError("task_id 为空")
-        data, headers = self.request("GET", f"{path}/{tid}")
+        data, headers = self.request("GET", f"{TASKS_PATH}/{tid}")
         if not isinstance(data, dict):
             raise MeshyError(f"任务响应异常：{data}")
         retry_after = None
@@ -790,13 +870,70 @@ class MeshyClient:
             time.sleep(max(1.0, sleep_s))
 
     def balance(self) -> Dict[str, Any]:
-        data, _ = self.request("GET", "/v1/balance")
+        data, _ = self.request("GET", "/v2/balance")
         if not isinstance(data, dict):
             raise MeshyError(f"余额响应异常：{data}")
         return data
 
     def list_animations(self) -> Any:
-        data, _ = self.request("GET", "/v1/animations/library")
+        data, _ = self.request("GET", "/v2/animations/library")
+        return data
+
+    def list_tasks(
+        self,
+        *,
+        task_type: str = "",
+        page_num: int = 1,
+        page_size: int = 10,
+        sort_by: str = "",
+    ) -> Dict[str, Any]:
+        params: Dict[str, Any] = {
+            "page_num": max(0, int(page_num)),
+            "page_size": max(0, min(100, int(page_size))),
+        }
+        kind = (task_type or "").strip()
+        if kind:
+            params["type"] = kind
+        if (sort_by or "").strip():
+            params["sort_by"] = sort_by.strip()
+        data, _ = self.request("GET", TASKS_PATH, params=params)
+        if not isinstance(data, dict):
+            raise MeshyError(f"任务列表响应异常：{data}")
+        return data
+
+    def delete_task(self, task_id: str) -> Any:
+        tid = (task_id or "").strip()
+        if not tid:
+            raise MeshyError("task_id 为空")
+        data, _ = self.request("DELETE", f"{TASKS_PATH}/{tid}")
+        return data
+
+    def list_usage(
+        self,
+        *,
+        start_time: str = "",
+        end_time: str = "",
+        endpoints: str = "",
+        status: str = "",
+        sources: str = "",
+        page_num: int = 1,
+        page_size: int = 10,
+    ) -> Any:
+        params: Dict[str, Any] = {
+            "page_num": max(0, int(page_num)),
+            "page_size": max(0, min(100, int(page_size))),
+        }
+        for key, value in (
+            ("start_time", start_time),
+            ("end_time", end_time),
+            ("endpoints", endpoints),
+            ("status", status),
+            ("sources", sources),
+        ):
+            text = (value or "").strip()
+            if text:
+                params[key] = text
+        data, _ = self.request("GET", "/v2/usage/tasks", params=params)
         return data
 
     def download(self, url: str, dest: Path) -> Path:
@@ -820,8 +957,46 @@ class MeshyClient:
         return dest
 
 
+def _absorb_asset_node(node: Any, urls: Dict[str, str], named: Dict[str, str]) -> None:
+    if not isinstance(node, dict):
+        return
+    model_urls = node.get("model_urls")
+    if isinstance(model_urls, dict):
+        for fmt, url in model_urls.items():
+            if isinstance(url, str) and url:
+                urls.setdefault(str(fmt), url)
+    for key, val in node.items():
+        if key in ("model_urls", "task_error", "input"):
+            continue
+        if isinstance(val, str) and val and (
+            key.endswith("_fbx_url")
+            or key.endswith("_glb_url")
+            or key.endswith("_obj_url")
+            or key in ("fbx", "glb", "obj", "stl", "usdz", "3mf")
+        ):
+            named.setdefault(key, val)
+        elif isinstance(val, dict) and key not in ("output", "result"):
+            _absorb_asset_node(val, urls, named)
+
+
+def model_url_sources(task: Dict[str, Any]) -> Tuple[Dict[str, str], Dict[str, str]]:
+    """Collect format→url and named *_url fields from v1 fields and v2 output."""
+    urls: Dict[str, str] = {}
+    named: Dict[str, str] = {}
+    _absorb_asset_node(task, urls, named)
+    output = task.get("output")
+    if isinstance(output, dict):
+        _absorb_asset_node(output, urls, named)
+    result = task.get("result")
+    if isinstance(result, dict):
+        _absorb_asset_node(result, urls, named)
+    return urls, named
+
+
 def summarize_task(task: Dict[str, Any]) -> Dict[str, Any]:
     """Compact task payload for tool results (drop huge nested noise)."""
+    output = task.get("output") if isinstance(task.get("output"), dict) else {}
+    urls, _named = model_url_sources(task)
     out: Dict[str, Any] = {
         "id": task.get("id"),
         "type": task.get("type"),
@@ -830,12 +1005,16 @@ def summarize_task(task: Dict[str, Any]) -> Dict[str, Any]:
         "consumed_credits": task.get("consumed_credits"),
         "preceding_tasks": task.get("preceding_tasks"),
     }
-    if task.get("model_urls"):
-        out["model_urls"] = task["model_urls"]
-    if task.get("thumbnail_url"):
-        out["thumbnail_url"] = task["thumbnail_url"]
-    if task.get("alpha_thumbnail_url"):
-        out["alpha_thumbnail_url"] = task["alpha_thumbnail_url"]
+    if urls:
+        out["model_urls"] = urls
+    for key in ("thumbnail_url", "alpha_thumbnail_url"):
+        val = task.get(key) or output.get(key)
+        if val:
+            out[key] = val
+    if output:
+        out["output"] = output
+    if output.get("low_poly") is not None:
+        out["low_poly"] = output["low_poly"]
     if task.get("result") is not None:
         out["result"] = task["result"]
     te = task.get("task_error")
@@ -852,40 +1031,35 @@ def pick_model_url(
     """
     Return (format, url) from a SUCCEEDED task.
     Prefer formats in ``prefer`` (default fbx then glb).
+    Reads top-level model_urls and v2 ``output`` (including rigging URLs).
     """
     prefs = prefer or meshy_cfg().get("default_formats") or ["fbx", "glb"]
-    urls = task.get("model_urls") if isinstance(task.get("model_urls"), dict) else {}
-    result = task.get("result") if isinstance(task.get("result"), dict) else {}
+    urls, named = model_url_sources(task)
 
-    # Standard model_urls
     for fmt in prefs:
-        u = (urls or {}).get(fmt)
-        if u:
-            return fmt, str(u)
+        url = urls.get(fmt)
+        if url:
+            return fmt, url
     if urls:
-        for fmt, u in urls.items():
-            if u:
-                return str(fmt), str(u)
+        for fmt, url in urls.items():
+            if url:
+                return str(fmt), url
 
-    # Rigging / animation nested result
     for key, fmt in (
         ("rigged_character_fbx_url", "fbx"),
         ("rigged_character_glb_url", "glb"),
         ("animation_fbx_url", "fbx"),
         ("animation_glb_url", "glb"),
     ):
-        u = result.get(key)
-        if u:
-            return fmt, str(u)
-    # Any *_fbx_url / *_glb_url
-    for key, val in (result or {}).items():
-        if not isinstance(val, str) or not val:
-            continue
+        url = named.get(key)
+        if url:
+            return fmt, url
+    for key, val in named.items():
         if key.endswith("_fbx_url") or key == "fbx":
             return "fbx", val
         if key.endswith("_glb_url") or key == "glb":
             return "glb", val
-    raise MeshyError("任务结果中没有可下载的模型 URL（model_urls / result）")
+    raise MeshyError("任务结果中没有可下载的模型 URL（model_urls / output）")
 
 
 def drop_none(d: Dict[str, Any]) -> Dict[str, Any]:

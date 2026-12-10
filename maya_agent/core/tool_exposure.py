@@ -386,7 +386,12 @@ def resolve_registered_tools(ctx: ExposureContext) -> List[Any]:
 def resolve_tool_specs(ctx: ExposureContext) -> List[ToolSpec]:
     tools = resolve_registered_tools(ctx)
     return [
-        ToolSpec(name=t.name, description=t.description, parameters=t.parameters)
+        ToolSpec(
+            name=t.name,
+            description=t.description,
+            parameters=t.parameters,
+            readonly=bool(getattr(t, "readonly", False)),
+        )
         for t in tools
     ]
 
