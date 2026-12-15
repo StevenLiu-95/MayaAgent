@@ -11,7 +11,7 @@ from maya_agent.utils.config import get_config
 # Text-only ids such as deepseek-v4-pro / qwen-max / glm-4-plus do not match.
 _VISION_RE = re.compile(
     r"(?:"
-    r"gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-4-vision|gpt-5|"
+    r"gpt-4o|gpt-4\.1|gpt-4-turbo|gpt-4-vision|gpt-5|gpt-6|"
     r"claude-(?:3|4|sonnet|opus|haiku)|"
     r"gemini|"
     r"pixtral|llava|"

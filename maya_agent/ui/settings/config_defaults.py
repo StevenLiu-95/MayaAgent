@@ -58,6 +58,11 @@ class ConfigDefaults:
             "checkpoint_confirm_restore": bool(
                 agent.get("checkpoint_confirm_restore", True)
             ),
+            "auto_undo": bool(maya.get("auto_undo", True)),
+            "confirm_destructive": bool(maya.get("confirm_destructive", True)),
+            "stream": bool(agent.get("stream", True)),
+            "show_thinking": bool(agent.get("show_thinking", True)),
+            "show_tool_calls": bool(agent.get("show_tool_calls", True)),
             "user_rules_enabled": bool(agent.get("user_rules_enabled", True)),
             "skills_enabled": bool(agent.get("skills_enabled", True)),
             "skills_dir": str(agent.get("skills_dir") or ""),

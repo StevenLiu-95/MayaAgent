@@ -50,6 +50,7 @@ def test_vision_detect():
     assert model_supports_vision("anthropic", "claude-sonnet-4-20250514", cfg) is True
     # Name heuristic (no provider vision flag)
     assert model_supports_vision("custom", "grok-4.7", _Cfg({"providers.custom": {}})) is True
+    assert model_supports_vision("custom", "gpt-6.3-astra", _Cfg({"providers.custom": {}})) is True
 
 
 def test_openai_parts():

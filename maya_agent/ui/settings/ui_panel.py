@@ -112,6 +112,38 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         )
         root.addWidget(cp)
 
+        beh, beh_lay = self._section(
+            t("settings.section.behavior"),
+            t("settings.section.behavior_hint"),
+        )
+        self.auto_undo = QtWidgets.QCheckBox(t("settings.auto_undo"))
+        self.confirm_destructive = QtWidgets.QCheckBox(
+            t("settings.confirm_destructive")
+        )
+        self.stream_check = QtWidgets.QCheckBox(t("settings.stream"))
+        self.show_thinking = QtWidgets.QCheckBox(t("settings.show_thinking"))
+        self.show_tools = QtWidgets.QCheckBox(t("settings.show_tools"))
+        beh_lay.addWidget(
+            self._option_row(self.auto_undo, t("settings.auto_undo_hint"))
+        )
+        beh_lay.addWidget(
+            self._option_row(
+                self.confirm_destructive, t("settings.confirm_destructive_hint")
+            )
+        )
+        beh_lay.addWidget(
+            self._option_row(self.stream_check, t("settings.stream_hint"))
+        )
+        beh_lay.addWidget(
+            self._option_row(
+                self.show_thinking, t("settings.show_thinking_hint")
+            )
+        )
+        beh_lay.addWidget(
+            self._option_row(self.show_tools, t("settings.show_tools_hint"))
+        )
+        root.addWidget(beh)
+
         adv, adv_lay = self._section(
             t("settings.section.adv"),
             t("settings.section.adv_hint"),
@@ -122,7 +154,7 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.adv_path_edit.setPlaceholderText(t("settings.adv_path_ph"))
         self.adv_path_edit.setToolTip(t("settings.adv_path_tip"))
         self.adv_path_browse = QtWidgets.QPushButton(t("settings.adv_path_browse"))
-        self.adv_path_browse.setObjectName("secondaryBtn")
+        self.adv_path_browse.setObjectName("compactLinkBtn")
         self.adv_path_browse.setCursor(QtCore.Qt.PointingHandCursor)
         self.adv_path_browse.setMinimumHeight(30)
         self.adv_path_browse.setMinimumWidth(72)
@@ -150,8 +182,8 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.adv_detect_btn = QtWidgets.QPushButton(t("settings.adv_detect"))
         self.adv_detect_btn.setObjectName("secondaryBtn")
         self.adv_detect_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.adv_detect_btn.setMinimumWidth(96)
-        self.adv_detect_btn.setMinimumHeight(30)
+        self.adv_detect_btn.setMinimumWidth(80)
+        self.adv_detect_btn.setMinimumHeight(25)
         self.adv_detect_btn.clicked.connect(self._detect_adv)
         adv_actions.addWidget(self.adv_detect_btn, 0)
         adv_lay.addLayout(adv_actions)
@@ -196,19 +228,22 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         )
         bridge_actions.addWidget(self.bridge_status, 1)
         self.bridge_start_btn = QtWidgets.QPushButton(t("settings.bridge_start"))
-        self.bridge_start_btn.setObjectName("secondaryBtn")
+        self.bridge_start_btn.setObjectName("compactLinkBtn")
         self.bridge_start_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.bridge_start_btn.setMinimumHeight(30)
+        self.bridge_start_btn.setFixedHeight(24)
+        self.bridge_start_btn.setMinimumWidth(56)
         self.bridge_start_btn.clicked.connect(self._bridge_start)
         self.bridge_stop_btn = QtWidgets.QPushButton(t("settings.bridge_stop"))
-        self.bridge_stop_btn.setObjectName("secondaryBtn")
+        self.bridge_stop_btn.setObjectName("compactLinkBtn")
         self.bridge_stop_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.bridge_stop_btn.setMinimumHeight(30)
+        self.bridge_stop_btn.setFixedHeight(24)
+        self.bridge_stop_btn.setMinimumWidth(56)
         self.bridge_stop_btn.clicked.connect(self._bridge_stop)
         self.bridge_copy_btn = QtWidgets.QPushButton(t("settings.bridge_copy_mcp"))
-        self.bridge_copy_btn.setObjectName("secondaryBtn")
+        self.bridge_copy_btn.setObjectName("compactLinkBtn")
         self.bridge_copy_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.bridge_copy_btn.setMinimumHeight(30)
+        self.bridge_copy_btn.setFixedHeight(24)
+        self.bridge_copy_btn.setMinimumWidth(76)
         self.bridge_copy_btn.clicked.connect(self._bridge_copy_mcp)
         bridge_actions.addWidget(self.bridge_start_btn, 0)
         bridge_actions.addWidget(self.bridge_stop_btn, 0)
@@ -335,6 +370,11 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
             self.temp_dir_edit.text().strip(),
             bool(self.checkpoint_auto.isChecked()),
             bool(self.checkpoint_confirm.isChecked()),
+            bool(self.auto_undo.isChecked()),
+            bool(self.confirm_destructive.isChecked()),
+            bool(self.stream_check.isChecked()),
+            bool(self.show_thinking.isChecked()),
+            bool(self.show_tools.isChecked()),
             self.adv_path_edit.text().strip(),
             bool(self.bridge_enabled.isChecked()),
             bool(self.bridge_auto_start.isChecked()),
@@ -524,6 +564,11 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.temp_dir_edit.textChanged.connect(self._schedule_autosave)
         self.checkpoint_auto.toggled.connect(self._schedule_autosave)
         self.checkpoint_confirm.toggled.connect(self._schedule_autosave)
+        self.auto_undo.toggled.connect(self._schedule_autosave)
+        self.confirm_destructive.toggled.connect(self._schedule_autosave)
+        self.stream_check.toggled.connect(self._schedule_autosave)
+        self.show_thinking.toggled.connect(self._schedule_autosave)
+        self.show_tools.toggled.connect(self._schedule_autosave)
         self.adv_path_edit.textChanged.connect(self._schedule_autosave)
         self.adv_path_edit.textChanged.connect(self._clear_adv_status)
         self.bridge_enabled.toggled.connect(self._schedule_autosave)
@@ -556,6 +601,17 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
             )
             self.checkpoint_confirm.setChecked(
                 bool(self.cfg.get("agent.checkpoint_confirm_restore", True))
+            )
+            self.auto_undo.setChecked(bool(self.cfg.get("maya.auto_undo", True)))
+            self.confirm_destructive.setChecked(
+                bool(self.cfg.get("maya.confirm_destructive", True))
+            )
+            self.stream_check.setChecked(bool(self.cfg.get("agent.stream", True)))
+            self.show_thinking.setChecked(
+                bool(self.cfg.get("agent.show_thinking", True))
+            )
+            self.show_tools.setChecked(
+                bool(self.cfg.get("agent.show_tool_calls", True))
             )
             self.adv_path_edit.setText(
                 str(self.cfg.get("maya.advanced_skeleton_path") or "").strip()
@@ -606,6 +662,13 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.cfg.set(
             "agent.checkpoint_confirm_restore", self.checkpoint_confirm.isChecked()
         )
+        self.cfg.set("maya.auto_undo", self.auto_undo.isChecked())
+        self.cfg.set(
+            "maya.confirm_destructive", self.confirm_destructive.isChecked()
+        )
+        self.cfg.set("agent.stream", self.stream_check.isChecked())
+        self.cfg.set("agent.show_thinking", self.show_thinking.isChecked())
+        self.cfg.set("agent.show_tool_calls", self.show_tools.isChecked())
         self.cfg.set("bridge.enabled", self.bridge_enabled.isChecked())
         self.cfg.set("bridge.auto_start", self.bridge_auto_start.isChecked())
         self.cfg.set("bridge.port", int(self.bridge_port.value()))
@@ -655,6 +718,16 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.cfg.set(
             "agent.checkpoint_confirm_restore",
             defaults.get("checkpoint_confirm_restore", True),
+        )
+        self.cfg.set("maya.auto_undo", defaults.get("auto_undo", True))
+        self.cfg.set(
+            "maya.confirm_destructive",
+            defaults.get("confirm_destructive", True),
+        )
+        self.cfg.set("agent.stream", defaults.get("stream", True))
+        self.cfg.set("agent.show_thinking", defaults.get("show_thinking", True))
+        self.cfg.set(
+            "agent.show_tool_calls", defaults.get("show_tool_calls", True)
         )
         self.cfg.set("bridge.enabled", defaults.get("bridge_enabled", True))
         self.cfg.set("bridge.auto_start", defaults.get("bridge_auto_start", False))

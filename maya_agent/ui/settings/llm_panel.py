@@ -148,39 +148,6 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
         gform.addRow(self._field_label("Max Tokens"), self.max_tokens_spin)
         root.addWidget(gen)
 
-        beh, beh_lay = self._section(
-            t("settings.section.behavior"),
-            t("settings.section.behavior_hint"),
-        )
-        self.auto_undo = QtWidgets.QCheckBox(t("settings.auto_undo"))
-        self.confirm_destructive = QtWidgets.QCheckBox(
-            t("settings.confirm_destructive")
-        )
-        self.stream_check = QtWidgets.QCheckBox(t("settings.stream"))
-        self.show_thinking = QtWidgets.QCheckBox(t("settings.show_thinking"))
-        self.show_tools = QtWidgets.QCheckBox(t("settings.show_tools"))
-
-        beh_lay.addWidget(
-            self._option_row(self.auto_undo, t("settings.auto_undo_hint"))
-        )
-        beh_lay.addWidget(
-            self._option_row(
-                self.confirm_destructive, t("settings.confirm_destructive_hint")
-            )
-        )
-        beh_lay.addWidget(
-            self._option_row(self.stream_check, t("settings.stream_hint"))
-        )
-        beh_lay.addWidget(
-            self._option_row(
-                self.show_thinking, t("settings.show_thinking_hint")
-            )
-        )
-        beh_lay.addWidget(
-            self._option_row(self.show_tools, t("settings.show_tools_hint"))
-        )
-        root.addWidget(beh)
-
         lim, lim_lay = self._section(
             t("settings.section.limits"),
             t("settings.section.limits_hint"),
@@ -216,7 +183,9 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             btn.setCursor(QtCore.Qt.PointingHandCursor)
             btn.setFixedHeight(24)
             btn.clicked.connect(
-                lambda _checked=False, u=url: self._open_external_url(u)
+                lambda _checked=False, u=url: self._open_external_url(
+                    u, title_key="settings.section.meshy"
+                )
             )
             meshy_links.addWidget(btn, 0)
         meshy_links.addStretch(1)
@@ -269,6 +238,25 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             t("settings.section.tripo"),
             t("settings.section.tripo_hint"),
         )
+        tripo_links = QtWidgets.QHBoxLayout()
+        tripo_links.setContentsMargins(0, 0, 0, 0)
+        tripo_links.setSpacing(6)
+        for label_key, url in (
+            ("settings.tripo_open_site", "https://www.tripo3d.com/"),
+            ("settings.tripo_open_api", "https://developers.tripo3d.com/zh/keys"),
+        ):
+            btn = QtWidgets.QPushButton(t(label_key))
+            btn.setObjectName("compactLinkBtn")
+            btn.setCursor(QtCore.Qt.PointingHandCursor)
+            btn.setFixedHeight(24)
+            btn.clicked.connect(
+                lambda _checked=False, u=url: self._open_external_url(
+                    u, title_key="settings.section.tripo"
+                )
+            )
+            tripo_links.addWidget(btn, 0)
+        tripo_links.addStretch(1)
+        tripo_lay.addLayout(tripo_links)
         self.tripo_enabled = QtWidgets.QCheckBox(t("settings.tripo_enabled"))
         tripo_lay.addWidget(
             self._option_row(
@@ -396,11 +384,6 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             self.hunyuan_region_edit.text().strip(),
             round(float(self.temp_spin.value()), 4),
             int(self.max_tokens_spin.value()),
-            bool(self.auto_undo.isChecked()),
-            bool(self.confirm_destructive.isChecked()),
-            bool(self.stream_check.isChecked()),
-            bool(self.show_thinking.isChecked()),
-            bool(self.show_tools.isChecked()),
             int(self.max_rounds.value()),
         )
 
@@ -444,11 +427,6 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             self.hunyuan_region_edit.textChanged,
             self.temp_spin.valueChanged,
             self.max_tokens_spin.valueChanged,
-            self.auto_undo.toggled,
-            self.confirm_destructive.toggled,
-            self.stream_check.toggled,
-            self.show_thinking.toggled,
-            self.show_tools.toggled,
             self.max_rounds.valueChanged,
         ):
             sig.connect(self._schedule_autosave)
@@ -508,17 +486,6 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             self._on_provider_changed()
             self.temp_spin.setValue(float(self.cfg.get("llm.temperature", 0.3)))
             self.max_tokens_spin.setValue(int(self.cfg.get("llm.max_tokens", 8192)))
-            self.auto_undo.setChecked(bool(self.cfg.get("maya.auto_undo", True)))
-            self.confirm_destructive.setChecked(
-                bool(self.cfg.get("maya.confirm_destructive", True))
-            )
-            self.stream_check.setChecked(bool(self.cfg.get("agent.stream", True)))
-            self.show_thinking.setChecked(
-                bool(self.cfg.get("agent.show_thinking", True))
-            )
-            self.show_tools.setChecked(
-                bool(self.cfg.get("agent.show_tool_calls", True))
-            )
             self.max_rounds.setValue(int(self.cfg.get("maya.max_tool_rounds", 30)))
             self.meshy_enabled.setChecked(bool(self.cfg.get("meshy.enabled", True)))
             self.meshy_api_key_edit.setText(self.cfg.get_api_key("meshy"))
@@ -599,13 +566,6 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
                 clear_hunyuan_key_validity()
             except Exception:
                 pass
-        self.cfg.set("maya.auto_undo", self.auto_undo.isChecked())
-        self.cfg.set(
-            "maya.confirm_destructive", self.confirm_destructive.isChecked()
-        )
-        self.cfg.set("agent.stream", self.stream_check.isChecked())
-        self.cfg.set("agent.show_thinking", self.show_thinking.isChecked())
-        self.cfg.set("agent.show_tool_calls", self.show_tools.isChecked())
         self.cfg.set("maya.max_tool_rounds", self.max_rounds.value())
         self.cfg.save_user()
         self._mark_clean()
@@ -736,14 +696,16 @@ class SettingsPanel(SettingsFormMixin, QtWidgets.QWidget):
             if btn is not None:
                 btn.setEnabled(True)
 
-    def _open_external_url(self, url: str) -> None:
+    def _open_external_url(
+        self, url: str, title_key: str = "settings.section.meshy"
+    ) -> None:
         """Open an http(s) URL with the OS default browser."""
         from maya_agent.ui.image_viewer import open_external_url
 
         if not open_external_url(url):
             QtWidgets.QMessageBox.warning(
                 self,
-                t("settings.section.meshy"),
+                t(title_key),
                 t("settings.test_open_url_fail", url=url),
             )
 
