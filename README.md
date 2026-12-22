@@ -1,6 +1,6 @@
 # Maya Agent
 
-**v2.0.1** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **258 个工具 / 21 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
+**v2.0.2** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **258 个工具 / 21 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
 
 ## 核心能力
 
@@ -36,7 +36,7 @@
 
 面向最终用户的商业安装包（Inno Setup）：
 
-1. 运行 **`MayaAgent-Setup-2.0.1.exe`**（由 `installer\build.bat` 生成，见 [`installer/README.md`](installer/README.md)）
+1. 运行 **`MayaAgent-Setup-2.0.2.exe`**（由 `installer\build.bat` 生成，见 [`installer/README.md`](installer/README.md)）
 2. 选择安装目录（默认 `%LOCALAPPDATA%\MayaAgent`）与要挂钩的 **Maya 版本**
 3. **完全退出并重启 Maya** → 菜单 **Maya Agent** / 工具架 **MayaAgent**
 

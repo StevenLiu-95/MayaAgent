@@ -106,6 +106,25 @@ QPushButton#secondaryBtn:hover {
     color: #ffffff;
 }
 
+QPushButton#rulesListBtn,
+QPushButton#skillsListBtn,
+QPushButton#mcpActionBtn {
+    background-color: #2f3038;
+    border: 1px solid #4a4b55;
+    color: #d0d0d6;
+    font-size: 13px;
+    min-height: 24px;
+    max-height: 24px;
+    padding: 1px 10px;
+}
+
+QPushButton#rulesListBtn:hover,
+QPushButton#skillsListBtn:hover,
+QPushButton#mcpActionBtn:hover {
+    background-color: #3a3b44;
+    color: #ffffff;
+}
+
 QPushButton#compactLinkBtn {
     background-color: #2f3038;
     border: 1px solid #4a4b55;
@@ -1204,6 +1223,24 @@ QListWidget#skillsList::item:selected QLabel#skillsListBadge {
     color: #d7e6f7;
 }
 
+QLabel#skillsBadgeUnsaved {
+    background-color: #4a3a28;
+    border: 1px solid #8a6a3a;
+    border-radius: 3px;
+    color: #f0c888;
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 5px;
+    margin: 0;
+    min-height: 14px;
+}
+
+QListWidget#skillsList::item:selected QLabel#skillsBadgeUnsaved {
+    background-color: #5a4630;
+    border-color: #a07a42;
+    color: #f6d7a0;
+}
+
 QPlainTextEdit#skillsPreview,
 QTextBrowser#skillsPreviewHtml {
     background-color: #22232a;
@@ -1219,7 +1256,8 @@ QPlainTextEdit#skillsPreview {
 }
 
 QPlainTextEdit#skillsPreview QScrollBar,
-QTextBrowser#skillsPreviewHtml QScrollBar {
+QTextBrowser#skillsPreviewHtml QScrollBar,
+QListWidget#skillsList QScrollBar {
     width: 0px;
     height: 0px;
     background: transparent;

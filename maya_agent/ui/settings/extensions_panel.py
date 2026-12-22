@@ -70,9 +70,28 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             t("rules.section"),
             t("rules.section_hint"),
         )
+        rules_head = QtWidgets.QHBoxLayout()
+        rules_head.setContentsMargins(0, 0, 0, 0)
+        rules_head.setSpacing(6)
         self.user_rules_enabled = QtWidgets.QCheckBox(t("rules.enabled"))
         self.user_rules_enabled.setToolTip(t("rules.enabled_tip"))
-        rules_lay.addWidget(self.user_rules_enabled)
+        rules_head.addWidget(self.user_rules_enabled, 1)
+        self.rules_new_btn = QtWidgets.QPushButton(t("rules.new"))
+        self.rules_new_btn.setObjectName("rulesListBtn")
+        self.rules_new_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.rules_new_btn.clicked.connect(self._rules_new)
+        self.rules_refresh_btn = QtWidgets.QPushButton(t("rules.refresh"))
+        self.rules_refresh_btn.setObjectName("rulesListBtn")
+        self.rules_refresh_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.rules_refresh_btn.clicked.connect(self._rules_reload)
+        self.rules_open_btn = QtWidgets.QPushButton(t("rules.open_dir"))
+        self.rules_open_btn.setObjectName("rulesListBtn")
+        self.rules_open_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.rules_open_btn.clicked.connect(self._rules_open_dir)
+        rules_head.addWidget(self.rules_new_btn, 0)
+        rules_head.addWidget(self.rules_refresh_btn, 0)
+        rules_head.addWidget(self.rules_open_btn, 0)
+        rules_lay.addLayout(rules_head)
 
         self.rules_list = QtWidgets.QListWidget()
         self.rules_list.setObjectName("rulesList")
@@ -81,29 +100,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.rules_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.rules_list.currentItemChanged.connect(self._on_rule_selected)
         rules_lay.addWidget(self.rules_list)
-
-        list_btns = QtWidgets.QHBoxLayout()
-        list_btns.setSpacing(6)
-        self.rules_new_btn = QtWidgets.QPushButton(t("rules.new"))
-        self.rules_new_btn.setObjectName("secondaryBtn")
-        self.rules_new_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.rules_new_btn.setMinimumHeight(28)
-        self.rules_new_btn.clicked.connect(self._rules_new)
-        self.rules_refresh_btn = QtWidgets.QPushButton(t("rules.refresh"))
-        self.rules_refresh_btn.setObjectName("secondaryBtn")
-        self.rules_refresh_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.rules_refresh_btn.setMinimumHeight(28)
-        self.rules_refresh_btn.clicked.connect(self._rules_reload)
-        self.rules_open_btn = QtWidgets.QPushButton(t("rules.open_dir"))
-        self.rules_open_btn.setObjectName("secondaryBtn")
-        self.rules_open_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.rules_open_btn.setMinimumHeight(28)
-        self.rules_open_btn.clicked.connect(self._rules_open_dir)
-        list_btns.addWidget(self.rules_new_btn)
-        list_btns.addWidget(self.rules_refresh_btn)
-        list_btns.addWidget(self.rules_open_btn)
-        list_btns.addStretch(1)
-        rules_lay.addLayout(list_btns)
 
         self._rules_status = QtWidgets.QLabel("")
         self._rules_status.setObjectName("settingsSectionHint")
@@ -151,37 +147,39 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
 
         list_head = QtWidgets.QHBoxLayout()
         list_head.setContentsMargins(0, 4, 0, 0)
-        list_head.setSpacing(8)
+        list_head.setSpacing(6)
         list_label = QtWidgets.QLabel(t("extensions.skills.list"))
         list_label.setObjectName("settingsFieldLabel")
         list_head.addWidget(list_label, 1)
         self.skills_dir_open = QtWidgets.QPushButton(t("extensions.skills.open_dir"))
-        self.skills_dir_open.setObjectName("secondaryBtn")
+        self.skills_dir_open.setObjectName("skillsListBtn")
         self.skills_dir_open.setCursor(QtCore.Qt.PointingHandCursor)
-        self.skills_dir_open.setMinimumHeight(30)
         self.skills_dir_open.clicked.connect(self._open_skills_dir)
         list_head.addWidget(self.skills_dir_open, 0)
         self.skills_refresh_btn = QtWidgets.QPushButton(t("extensions.skills.refresh"))
-        self.skills_refresh_btn.setObjectName("secondaryBtn")
+        self.skills_refresh_btn.setObjectName("skillsListBtn")
         self.skills_refresh_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.skills_refresh_btn.setMinimumHeight(30)
         self.skills_refresh_btn.clicked.connect(self._refresh_skills_list)
         list_head.addWidget(self.skills_refresh_btn, 0)
         skills_lay.addLayout(list_head)
 
         self.skills_list = QtWidgets.QListWidget()
         self.skills_list.setObjectName("skillsList")
-        self.skills_list.setMinimumHeight(140)
-        self.skills_list.setMaximumHeight(240)
         self.skills_list.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
         self.skills_list.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        self.skills_list.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
         self.skills_list.setVerticalScrollMode(QtWidgets.QAbstractItemView.ScrollPerPixel)
         self.skills_list.setSpacing(2)
+        self.skills_list.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
         self.skills_list.setToolTip(t("extensions.skills.list_tip"))
         self.skills_list.itemDoubleClicked.connect(self._on_skill_double_clicked)
         self.skills_list.currentItemChanged.connect(self._on_skill_selection_changed)
         self.skills_list.installEventFilter(self)
+        self.skills_list.viewport().installEventFilter(self)
         skills_lay.addWidget(self.skills_list)
+        self._fitting_skills_list = False
 
         self.skills_status = QtWidgets.QLabel("")
         self.skills_status.setObjectName("testConnStatus")
@@ -214,12 +212,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             lambda: self._set_skill_preview_mode("preview")
         )
         preview_head.addWidget(self.skills_mode_preview_btn, 0)
-        self.skills_save_btn = QtWidgets.QPushButton(t("extensions.skills.save"))
-        self.skills_save_btn.setObjectName("secondaryBtn")
-        self.skills_save_btn.setCursor(QtCore.Qt.PointingHandCursor)
-        self.skills_save_btn.setMinimumHeight(28)
-        self.skills_save_btn.clicked.connect(self._save_skill_markdown)
-        preview_head.addWidget(self.skills_save_btn, 0)
         skills_lay.addLayout(preview_head)
 
         self.skills_preview_stack = QtWidgets.QStackedWidget()
@@ -248,11 +240,30 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.skills_preview_stack.addWidget(self.skills_preview)
         self.skills_preview_stack.addWidget(self.skills_preview_view)
         skills_lay.addWidget(self.skills_preview_stack)
+
+        preview_actions = QtWidgets.QHBoxLayout()
+        preview_actions.setContentsMargins(0, 2, 0, 0)
+        preview_actions.setSpacing(8)
+        preview_actions.addStretch(1)
+        self.skills_restore_btn = QtWidgets.QPushButton(t("extensions.skills.restore"))
+        self.skills_restore_btn.setObjectName("secondaryBtn")
+        self.skills_restore_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_restore_btn.setMinimumHeight(28)
+        self.skills_restore_btn.clicked.connect(self._restore_skill_markdown)
+        preview_actions.addWidget(self.skills_restore_btn, 0)
+        self.skills_save_btn = QtWidgets.QPushButton(t("extensions.skills.save"))
+        self.skills_save_btn.setObjectName("secondaryBtn")
+        self.skills_save_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_save_btn.setMinimumHeight(28)
+        self.skills_save_btn.clicked.connect(self._save_skill_markdown)
+        preview_actions.addWidget(self.skills_save_btn, 0)
+        skills_lay.addLayout(preview_actions)
         self._fitting_skill_preview = False
 
         self._skill_md_path = None
         self._skill_md_saved = ""
         self._skill_md_dirty = False
+        self._skill_list_name = ""
         self._loading_skill_md = False
         self._skill_preview_mode = "preview"
         self._set_skill_preview_mode("preview")
@@ -411,10 +422,12 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         path_full: str,
         description: str,
         manual: bool,
+        unsaved: bool = False,
     ) -> QtWidgets.QWidget:
-        """List row: title left, optional badge, absolute path right (elided)."""
+        """List row: title left, optional badges, absolute path right (elided)."""
         row = QtWidgets.QWidget(self.skills_list)
         row.setObjectName("skillsListRow")
+        row.setProperty("skill_name", name)
         row.setSizePolicy(
             QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
         )
@@ -436,6 +449,12 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             badge.setAlignment(QtCore.Qt.AlignCenter)
             lay.addWidget(badge, 0, QtCore.Qt.AlignVCenter)
 
+        unsaved_badge = QtWidgets.QLabel(t("extensions.skills.badge_unsaved"), row)
+        unsaved_badge.setObjectName("skillsBadgeUnsaved")
+        unsaved_badge.setAlignment(QtCore.Qt.AlignCenter)
+        unsaved_badge.setVisible(bool(unsaved))
+        lay.addWidget(unsaved_badge, 0, QtCore.Qt.AlignVCenter)
+
         # Path fills remaining width; text stays right-aligned and middle-elided.
         path_lab = _ElidedLabel(path_full, row)
         path_lab.setObjectName("skillsListPath")
@@ -455,7 +474,46 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         row.setToolTip(tip)
         title.setToolTip(tip)
         path_lab.setToolTip(tip)
+        unsaved_badge.setToolTip(tip)
         return row
+
+    def _find_skill_row(self, name: str):
+        key = str(name or "")
+        if not key:
+            return None
+        for i in range(self.skills_list.count()):
+            item = self.skills_list.item(i)
+            if item is None:
+                continue
+            if str(item.data(QtCore.Qt.UserRole) or "") == key:
+                return self.skills_list.itemWidget(item)
+        return None
+
+    def _current_dirty_skill_name(self) -> str:
+        if not self._skill_md_dirty or self._skill_md_path is None:
+            return ""
+        return str(self._skill_list_name or "")
+
+    def _refresh_skill_unsaved_badges(self) -> None:
+        dirty_name = self._current_dirty_skill_name()
+        for i in range(self.skills_list.count()):
+            item = self.skills_list.item(i)
+            if item is None:
+                continue
+            row = self.skills_list.itemWidget(item)
+            if row is None:
+                continue
+            badge = row.findChild(QtWidgets.QLabel, "skillsBadgeUnsaved")
+            if badge is not None:
+                badge.setVisible(False)
+        if not dirty_name:
+            return
+        row = self._find_skill_row(dirty_name)
+        if row is None:
+            return
+        badge = row.findChild(QtWidgets.QLabel, "skillsBadgeUnsaved")
+        if badge is not None:
+            badge.setVisible(True)
 
     def _sync_skill_row_widths(self) -> None:
         """Make item widgets span the list viewport so the path stays visible."""
@@ -464,6 +522,7 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             return
         width = max(0, int(viewport.width()) - 4)
         if width <= 0:
+            self._fit_skills_list_height()
             return
         for i in range(self.skills_list.count()):
             item = self.skills_list.item(i)
@@ -477,23 +536,76 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
                     height = max(34, int(hint.height()))
                 row.setFixedWidth(width)
             item.setSizeHint(QtCore.QSize(width, height))
+        self._fit_skills_list_height()
+
+    def _fit_skills_list_height(self) -> None:
+        """Grow the skill list to every row so it does not scroll inside."""
+        lst = getattr(self, "skills_list", None)
+        if lst is None or getattr(self, "_fitting_skills_list", False):
+            return
+        self._fitting_skills_list = True
+        try:
+            count = lst.count()
+            frame = int(lst.frameWidth() or 0) * 2
+            chrome = max(frame, int(lst.height() or 0) - int(lst.viewport().height() or 0))
+            if count <= 0:
+                height = max(48, chrome + 16)
+            else:
+                lst.scrollToTop()
+                rows = 0
+                spacing = int(lst.spacing() or 0)
+                for i in range(count):
+                    row_h = int(lst.sizeHintForRow(i) or 0)
+                    if row_h <= 0:
+                        item = lst.item(i)
+                        hint = item.sizeHint() if item is not None else None
+                        row_h = int(hint.height()) if hint is not None and hint.isValid() else 34
+                    rows += max(34, row_h)
+                rows += spacing * max(0, count + 1)
+                # QSS padding is 4px on each side; keep a couple of pixels of slack.
+                height = rows + chrome + 10
+                last = lst.item(count - 1)
+                if last is not None:
+                    rect = lst.visualItemRect(last)
+                    if rect.isValid() and rect.bottom() > 0:
+                        height = max(height, int(rect.bottom()) + 1 + chrome + 6)
+            height = max(48, height)
+            if lst.height() != height:
+                lst.setFixedHeight(height)
+            bar = lst.verticalScrollBar()
+            if bar is not None:
+                bar.setValue(0)
+        finally:
+            self._fitting_skills_list = False
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)
+        self._sync_skill_row_widths()
         self._fit_skill_preview_height()
 
     def eventFilter(self, obj, event):
-        if obj is self.skills_list and event.type() in (
+        if obj in (self.skills_list, self.skills_list.viewport()) and event.type() in (
             QtCore.QEvent.Resize,
             QtCore.QEvent.Show,
         ):
             QtCore.QTimer.singleShot(0, self._sync_skill_row_widths)
+        if event.type() == QtCore.QEvent.Wheel and self._is_skill_list_target(obj):
+            from maya_agent.ui.qt_wheel import redirect_wheel_to_parent_scroll
+
+            if redirect_wheel_to_parent_scroll(self.skills_list, event):
+                return True
         if event.type() == QtCore.QEvent.Wheel and self._is_skill_preview_target(obj):
             from maya_agent.ui.qt_wheel import redirect_wheel_to_parent_scroll
 
             if redirect_wheel_to_parent_scroll(self.skills_preview_stack, event):
                 return True
         return super().eventFilter(obj, event)
+
+    def _is_skill_list_target(self, obj) -> bool:
+        lst = getattr(self, "skills_list", None)
+        if lst is None:
+            return False
+        return obj is lst or obj is lst.viewport()
 
     def _is_skill_preview_target(self, obj) -> bool:
         editors = (
@@ -599,12 +711,14 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
                 path_full=path_full,
                 description=s.description or "",
                 manual=bool(s.disable_model_invocation),
+                unsaved=bool(self._current_dirty_skill_name() == s.name),
             )
             item.setSizeHint(QtCore.QSize(row_width, 34))
             self.skills_list.addItem(item)
             self.skills_list.setItemWidget(item, row)
             row.setFixedWidth(row_width)
 
+        self._fit_skills_list_height()
         QtCore.QTimer.singleShot(0, self._sync_skill_row_widths)
 
         count = len(skills)
@@ -621,6 +735,8 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self._skill_md_path = None
         self._skill_md_saved = ""
         self._skill_md_dirty = False
+        self._skill_list_name = ""
+        self._refresh_skill_unsaved_badges()
         self._loading_skill_md = True
         try:
             preview = getattr(self, "skills_preview", None)
@@ -710,6 +826,8 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self._skill_md_path = md_path
         self._skill_md_saved = text
         self._skill_md_dirty = False
+        self._skill_list_name = name
+        self._refresh_skill_unsaved_badges()
         self._loading_skill_md = True
         try:
             self.skills_preview.setPlainText(text)
@@ -730,6 +848,7 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             return
         self._skill_md_dirty = self._skill_markdown_text() != self._skill_md_saved
         self._sync_skill_save_btn()
+        self._refresh_skill_unsaved_badges()
 
     def _set_skill_preview_mode(self, mode: str) -> None:
         mode = "markdown" if mode == "markdown" else "preview"
@@ -753,12 +872,28 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.skills_preview.setReadOnly(not editable)
 
     def _sync_skill_save_btn(self) -> None:
-        btn = getattr(self, "skills_save_btn", None)
-        if btn is None:
+        dirty = bool(self._skill_md_dirty and self._skill_md_path is not None)
+        save_btn = getattr(self, "skills_save_btn", None)
+        if save_btn is not None:
+            save_btn.setEnabled(dirty)
+        restore_btn = getattr(self, "skills_restore_btn", None)
+        if restore_btn is not None:
+            restore_btn.setEnabled(dirty)
+
+    def _restore_skill_markdown(self, *_args) -> None:
+        if self._skill_md_path is None or not self._skill_md_dirty:
             return
-        visible = self._skill_preview_mode == "markdown"
-        btn.setVisible(visible)
-        btn.setEnabled(visible and self._skill_md_dirty and self._skill_md_path is not None)
+        text = self._skill_md_saved
+        self._loading_skill_md = True
+        try:
+            self.skills_preview.setPlainText(text)
+        finally:
+            self._loading_skill_md = False
+        self._skill_md_dirty = False
+        self._render_skill_preview_html(text)
+        self._sync_skill_save_btn()
+        self._refresh_skill_unsaved_badges()
+        self._fit_skill_preview_height()
 
     def _render_skill_preview_html(self, text: str) -> None:
         view = getattr(self, "skills_preview_view", None)
@@ -851,6 +986,7 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             return self._save_skill_markdown()
         if clicked is discard_btn:
             self._skill_md_dirty = False
+            self._refresh_skill_unsaved_badges()
             return True
         if clicked is cancel_btn:
             return False
@@ -872,6 +1008,7 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self._skill_md_saved = text
         self._skill_md_dirty = False
         self._sync_skill_save_btn()
+        self._refresh_skill_unsaved_badges()
         try:
             skills_manager.reload_skills()
         except Exception:

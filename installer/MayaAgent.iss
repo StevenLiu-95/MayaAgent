@@ -4,7 +4,7 @@
 ; No system Python required on the end-user machine: post-install runs mayapy.
 
 #define MyAppName "Maya Agent"
-#define MyAppVersion "2.0.1"
+#define MyAppVersion "2.0.2"
 #define MyAppPublisher "MayaAgent"
 #define MyAppURL "https://github.com/"
 #define MyAppExeName "install.bat"
