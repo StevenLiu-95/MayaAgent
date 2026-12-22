@@ -4,7 +4,7 @@
 ; No system Python required on the end-user machine: post-install runs mayapy.
 
 #define MyAppName "Maya Agent"
-#define MyAppVersion "2.0.0"
+#define MyAppVersion "2.0.1"
 #define MyAppPublisher "MayaAgent"
 #define MyAppURL "https://github.com/"
 #define MyAppExeName "install.bat"
@@ -47,6 +47,7 @@ Source: "{#ProjRoot}\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion recu
 Source: "{#ProjRoot}\VERSION"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\requirements-mcp.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#ProjRoot}\bin\maya_mcp.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#ProjRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\pyproject.toml"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\install.bat"; DestDir: "{app}"; Flags: ignoreversion

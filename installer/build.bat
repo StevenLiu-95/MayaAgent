@@ -66,6 +66,18 @@ if "!SKIP_CACHE!"=="1" (
   )
 )
 
+echo [构建] maya_mcp.exe …
+where python >nul 2>&1
+if errorlevel 1 (
+  echo [错误] 构建 maya_mcp.exe 需要系统 Python 与 PyInstaller
+  exit /b 1
+)
+python "%~dp0..\scripts\build_mcp_proxy.py"
+if errorlevel 1 (
+  echo [错误] maya_mcp.exe 构建失败。构建机请先: pip install pyinstaller
+  exit /b 1
+)
+
 if not exist "%~dp0..\dist" mkdir "%~dp0..\dist"
 
 echo [编译] MayaAgent.iss …

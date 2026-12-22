@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "Maya Agent",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "language": "zh-CN",
     "theme": "dark"
   },
@@ -80,11 +80,13 @@
       "base_url": "https://generativelanguage.googleapis.com/v1beta",
       "api_key_env": "GOOGLE_API_KEY",
       "models": [
-        "gemini-2.0-flash",
-        "gemini-1.5-pro",
-        "gemini-1.5-flash"
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-hydrogen",
+        "gemini-3.8-flash",
+        "gemini-3.5-flash-lite"
       ],
-      "default_model": "gemini-2.0-flash",
+      "default_model": "gemini-4-carbon",
       "vision": true
     },
     "deepseek": {

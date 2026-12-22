@@ -64,7 +64,16 @@ def copy_mcp_config() -> Dict[str, Any]:
     except Exception:
         pass
 
-    snippet = mcp_config_snippet(project_root=str(project_root()), python_exe="python")
+    try:
+        snippet = mcp_config_snippet(project_root=str(project_root()))
+    except RuntimeError as e:
+        return {
+            "ok": False,
+            "text": "",
+            "mcp": {},
+            "error": str(e),
+            "discovery": str(bridge_discovery_path()),
+        }
     text = json.dumps(snippet, ensure_ascii=False, indent=2)
     return {
         "ok": True,

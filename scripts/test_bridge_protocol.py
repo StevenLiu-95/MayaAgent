@@ -91,11 +91,23 @@ def test_discovery_roundtrip() -> None:
 def test_mcp_config_snippet() -> None:
     from maya_agent.bridge.protocol import mcp_config_snippet
 
-    snippet = mcp_config_snippet(project_root=str(ROOT), python_exe="python")
+    from maya_agent.bridge.protocol import resolve_mcp_launcher
+
+    launch = resolve_mcp_launcher(str(ROOT))
+    assert launch.get("ok"), launch.get("error")
+    snippet = mcp_config_snippet(project_root=str(ROOT))
     servers = snippet.get("mcpServers") or {}
     assert "maya-agent" in servers
-    args = servers["maya-agent"]["args"]
-    assert args and Path(args[0]).name == "maya_mcp.py"
+    command = str(servers["maya-agent"].get("command") or "")
+    assert command and Path(command).name.lower() != "python.exe"
+    assert Path(command).name.lower() != "python"
+    if launch.get("kind") == "exe":
+        assert Path(command).name.lower() == "maya_mcp.exe"
+        assert not servers["maya-agent"].get("args")
+    else:
+        assert Path(command).name.lower() in ("mayapy.exe", "mayapy")
+        args = servers["maya-agent"].get("args") or []
+        assert args and Path(args[0]).name == "maya_mcp.py"
     _ok("mcp_config_snippet")
 
 
@@ -110,11 +122,8 @@ def test_http_server_health_auth() -> None:
     cfg.set("bridge.port", 18765)
     cfg.set("bridge.port_auto", True)
 
-    # Ensure clean slate
-    try:
-        stop()
-    except Exception:
-        pass
+    # Preserve a discovery file owned by a live Maya bridge.
+    previous = disc.read_discovery()
 
     result = start(host="127.0.0.1", port=18765, port_auto=True)
     assert result.get("ok"), result
@@ -175,6 +184,14 @@ def test_http_server_health_auth() -> None:
     finally:
         stop()
         assert status().get("running") is False
+        if previous:
+            disc.write_discovery(
+                host=str(previous.get("host") or "127.0.0.1"),
+                port=int(previous.get("port") or 0),
+                token=str(previous.get("token") or ""),
+                pid=int(previous.get("pid") or 0) or None,
+                base_url=str(previous.get("base_url") or "") or None,
+            )
     _ok("http_server_health_auth")
 
 

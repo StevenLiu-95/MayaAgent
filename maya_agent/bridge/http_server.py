@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
 import socket
-import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict, List, Optional, Tuple
@@ -293,9 +293,10 @@ def _build_handler(state: BridgeState):
 
         def _mcp_config(self) -> Tuple[int, bytes, str]:
             root = str(project_root())
-            py = sys.executable if not in_maya() else "python"
-            # Prefer system python in snippet — maya.exe is wrong for MCP stdio
-            snippet = mcp_config_snippet(project_root=root, python_exe="python")
+            try:
+                snippet = mcp_config_snippet(project_root=root)
+            except RuntimeError as e:
+                return error_body(str(e), status=500, code="launcher_missing")
             return json_bytes(
                 {
                     "ok": True,
@@ -303,10 +304,9 @@ def _build_handler(state: BridgeState):
                     "base_url": f"http://{state.host}:{state.port}",
                     "mcp": snippet,
                     "hint": (
-                        "1) Maya 中启动 MCP  2) 系统 Python: pip install -r requirements-mcp.txt  "
-                        "3) 将 mcp 片段写入 Cursor/VS Code 的 mcp.json"
+                        "1) Maya 中启动 MCP  2) 复制或登记 MCP 配置  "
+                        "3) 在客户端重载 MCP。启动器不依赖系统 Python。"
                     ),
-                    "maya_python": py,
                 }
             )
 
@@ -405,7 +405,8 @@ def start_server(
 def stop_server() -> Dict[str, Any]:
     state = _STATE
     if not state.server:
-        disc.clear_discovery()
+        # Do not delete a discovery file owned by another process (e.g. Maya).
+        disc.clear_discovery(only_if_pid=os.getpid())
         return {"ok": True, "stopped": False, "message": "bridge was not running"}
     try:
         state.server.shutdown()
@@ -420,7 +421,7 @@ def stop_server() -> Dict[str, Any]:
     state.server = None
     state.thread = None
     state.token = ""
-    disc.clear_discovery()
+    disc.clear_discovery(only_if_pid=os.getpid())
     return {"ok": True, "stopped": True}
 
 

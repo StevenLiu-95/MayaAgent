@@ -111,21 +111,119 @@ def tool_specs_to_openai_dicts(specs: List[Any]) -> List[Dict[str, Any]]:
     return out
 
 
+def _load_maya_discover():
+    import importlib.util
+
+    from maya_agent.utils.paths import project_root
+
+    path = project_root() / "scripts" / "maya_discover.py"
+    spec = importlib.util.spec_from_file_location("maya_agent_maya_discover", path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def find_mayapy_for_mcp() -> Optional[str]:
+    """Absolute mayapy path. Prefer the Maya that is running this process."""
+    import sys
+    from pathlib import Path
+
+    exe = Path(sys.executable)
+    for name in ("mayapy.exe", "mayapy"):
+        cand = exe.parent / name
+        if cand.is_file():
+            return str(cand.resolve())
+    try:
+        disc = _load_maya_discover()
+    except Exception:
+        disc = None
+    if disc is None:
+        return None
+    try:
+        beside = disc.find_mayapy_beside_executable()
+        if beside is not None and Path(beside).is_file():
+            return str(Path(beside).resolve())
+    except Exception:
+        pass
+    found = None
+    try:
+        for ver in disc.discover_maya_versions(require_mayapy=True):
+            path = disc.find_mayapy(ver)
+            if path is not None and Path(path).is_file():
+                found = str(Path(path).resolve())
+    except Exception:
+        return found
+    return found
+
+
+def resolve_mcp_launcher(project_root: Optional[str] = None) -> Dict[str, Any]:
+    """
+    Launcher the IDE should spawn.
+
+    Prefer ``bin/maya_mcp.exe``. Otherwise Maya's mayapy plus the stdlib proxy.
+    Never falls back to a bare ``python`` on PATH.
+    """
+    from pathlib import Path
+
+    from maya_agent.utils.paths import project_root as _project_root
+
+    root = Path(project_root) if project_root else _project_root()
+    exe = root / "bin" / "maya_mcp.exe"
+    if exe.is_file():
+        return {
+            "ok": True,
+            "kind": "exe",
+            "command": str(exe.resolve()),
+            "args": [],
+        }
+    script = root / "scripts" / "maya_mcp.py"
+    mayapy = find_mayapy_for_mcp()
+    if mayapy and script.is_file():
+        return {
+            "ok": True,
+            "kind": "mayapy",
+            "command": mayapy,
+            "args": [str(script.resolve())],
+        }
+    missing = []
+    if not exe.is_file():
+        missing.append(str(exe))
+    if not mayapy:
+        missing.append("mayapy")
+    if not script.is_file():
+        missing.append(str(script))
+    return {
+        "ok": False,
+        "kind": "",
+        "command": "",
+        "args": [],
+        "error": "找不到 MCP 启动器（需要 bin/maya_mcp.exe 或 mayapy + scripts/maya_mcp.py）："
+        + ", ".join(missing),
+    }
+
+
+def mcp_server_entry(project_root: Optional[str] = None) -> Dict[str, Any]:
+    """stdio server entry: command plus args when the launcher needs the script."""
+    launch = resolve_mcp_launcher(project_root)
+    if not launch.get("ok"):
+        raise RuntimeError(str(launch.get("error") or "MCP launcher not found"))
+    entry: Dict[str, Any] = {"command": launch["command"]}
+    args = list(launch.get("args") or [])
+    if args:
+        entry["args"] = args
+    return entry
+
+
 def mcp_config_snippet(
     *,
     project_root: str,
-    python_exe: str = "python",
+    python_exe: str = "",
 ) -> Dict[str, Any]:
-    """Cursor / VS Code style mcp.json fragment."""
-    script = str(Path_join(project_root, "scripts", "maya_mcp.py"))
-    return {
-        "mcpServers": {
-            "maya-agent": {
-                "command": python_exe,
-                "args": [script],
-            }
-        }
-    }
+    """Cursor / Claude style mcp.json fragment. ``python_exe`` is ignored."""
+    del python_exe
+    return {"mcpServers": {"maya-agent": mcp_server_entry(project_root)}}
 
 
 def Path_join(*parts: str) -> str:

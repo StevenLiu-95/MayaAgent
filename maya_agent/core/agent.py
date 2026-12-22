@@ -381,7 +381,15 @@ class MayaAgent:
                     else:
                         content = f"LLM 调用失败：{err_text}"
                     notice = stop_notice_for_reason("llm_error")
-                    if "Max Tokens" in err_text or "max_tokens" in err_text.lower():
+                    err_low = err_text.lower()
+                    # Generic HTTP 400 copy mentions “Max Tokens” as a checklist item.
+                    # Only the real range error should replace the stop notice.
+                    if (
+                        "超出允许范围" in err_text
+                        or "max_tokens" in err_low
+                        or "maxoutputtokens" in err_low
+                        or "max output tokens" in err_low
+                    ):
                         notice = "已停止：Max Tokens 等请求参数不符合当前模型限制，请按下方说明调整设置。"
                     yield {
                         "type": "error",
@@ -403,16 +411,17 @@ class MayaAgent:
                     for idx, tc in enumerate(resp.tool_calls):
                         call_id = tc.id or f"call_{idx}"
                         tc.id = call_id
-                        tc_payload.append(
-                            {
-                                "id": call_id,
-                                "type": "function",
-                                "function": {
-                                    "name": tc.name,
-                                    "arguments": tc.arguments or "{}",
-                                },
-                            }
-                        )
+                        item = {
+                            "id": call_id,
+                            "type": "function",
+                            "function": {
+                                "name": tc.name,
+                                "arguments": tc.arguments or "{}",
+                            },
+                        }
+                        if tc.thought_signature:
+                            item["thought_signature"] = tc.thought_signature
+                        tc_payload.append(item)
                     self.memory.add(
                         ChatMessage(
                             role="assistant",

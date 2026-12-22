@@ -204,6 +204,12 @@ def install_menu() -> None:
         command=_menu_item_cmd("bridge_copy_mcp"),
         sourceType="python",
     )
+    cmds.menuItem(
+        label=t("menu.bridge_register_mcp"),
+        parent=menu_parent,
+        command=_menu_item_cmd("bridge_register_mcp"),
+        sourceType="python",
+    )
     cmds.menuItem(divider=True, parent=menu_parent)
     cmds.menuItem(
         label=t("menu.about"),
@@ -385,6 +391,14 @@ def bridge_copy_mcp(*_args) -> None:
     text = result.get("text") or ""
     import maya.cmds as cmds
 
+    if not result.get("ok"):
+        cmds.confirmDialog(
+            title=t("bridge.title"),
+            message=str(result.get("error") or t("bridge.mcp_copy_failed")),
+            button=["OK"],
+        )
+        return
+
     try:
         from maya_agent.utils.maya_compat import import_qt
 
@@ -404,6 +418,50 @@ def bridge_copy_mcp(*_args) -> None:
     cmds.confirmDialog(
         title=t("bridge.title"),
         message=text[:1500] if text else t("bridge.mcp_copy_failed"),
+        button=["OK"],
+    )
+
+
+def bridge_register_mcp(*_args) -> None:
+    init_from_config()
+    import maya.cmds as cmds
+
+    from maya_agent.bridge.client_registry import (
+        format_registration_report,
+        preview_registration,
+        register_clients,
+    )
+
+    preview = preview_registration()
+    if not preview.get("ok"):
+        cmds.confirmDialog(
+            title=t("bridge.title"),
+            message=str((preview.get("launcher") or {}).get("error") or "launcher missing"),
+            button=["OK"],
+        )
+        return
+    paths = preview.get("paths") or []
+    if not paths:
+        cmds.confirmDialog(
+            title=t("bridge.title"),
+            message=t("bridge.mcp_register_none"),
+            button=["OK"],
+        )
+        return
+    answer = cmds.confirmDialog(
+        title=t("bridge.title"),
+        message=t("bridge.mcp_register_confirm", paths="\n".join(paths)),
+        button=[t("yes"), t("no")],
+        defaultButton=t("no"),
+        cancelButton=t("no"),
+        dismissString=t("no"),
+    )
+    if answer != t("yes"):
+        return
+    result = register_clients()
+    cmds.confirmDialog(
+        title=t("bridge.title"),
+        message=format_registration_report(result)[:1800],
         button=["OK"],
     )
 

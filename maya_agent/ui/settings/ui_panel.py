@@ -217,16 +217,6 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         bridge_actions = QtWidgets.QHBoxLayout()
         bridge_actions.setContentsMargins(0, 4, 0, 0)
         bridge_actions.setSpacing(8)
-        self.bridge_status = QtWidgets.QLabel("")
-        self.bridge_status.setObjectName("testConnStatus")
-        self.bridge_status.setWordWrap(True)
-        self.bridge_status.setAlignment(
-            QtCore.Qt.AlignLeft | QtCore.Qt.AlignVCenter
-        )
-        self.bridge_status.setSizePolicy(
-            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred
-        )
-        bridge_actions.addWidget(self.bridge_status, 1)
         self.bridge_start_btn = QtWidgets.QPushButton(t("settings.bridge_start"))
         self.bridge_start_btn.setObjectName("compactLinkBtn")
         self.bridge_start_btn.setCursor(QtCore.Qt.PointingHandCursor)
@@ -245,10 +235,28 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.bridge_copy_btn.setFixedHeight(24)
         self.bridge_copy_btn.setMinimumWidth(76)
         self.bridge_copy_btn.clicked.connect(self._bridge_copy_mcp)
+        self.bridge_register_btn = QtWidgets.QPushButton(t("settings.bridge_register_mcp"))
+        self.bridge_register_btn.setObjectName("compactLinkBtn")
+        self.bridge_register_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.bridge_register_btn.setFixedHeight(24)
+        self.bridge_register_btn.setMinimumWidth(88)
+        self.bridge_register_btn.clicked.connect(self._bridge_register_mcp)
         bridge_actions.addWidget(self.bridge_start_btn, 0)
         bridge_actions.addWidget(self.bridge_stop_btn, 0)
         bridge_actions.addWidget(self.bridge_copy_btn, 0)
+        bridge_actions.addWidget(self.bridge_register_btn, 0)
+        bridge_actions.addStretch(1)
         bridge_lay.addLayout(bridge_actions)
+        self.bridge_status = QtWidgets.QLabel("")
+        self.bridge_status.setObjectName("testConnStatus")
+        self.bridge_status.setWordWrap(True)
+        self.bridge_status.setAlignment(
+            QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop
+        )
+        self.bridge_status.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Preferred
+        )
+        bridge_lay.addWidget(self.bridge_status)
         root.addWidget(bridge)
 
         root.addStretch(1)
@@ -457,11 +465,49 @@ class UiPanel(SettingsFormMixin, QtWidgets.QWidget):
             result = copy_mcp_config()
             text = result.get("text") or ""
             clip = QtWidgets.QApplication.clipboard()
+            if not result.get("ok"):
+                self._set_bridge_status(str(result.get("error") or t("bridge.mcp_copy_failed")), "fail")
+                return
             if clip is not None and text:
                 clip.setText(text)
                 self._set_bridge_status(t("settings.bridge_mcp_copied"), "info")
             else:
                 self._set_bridge_status(t("bridge.mcp_copy_failed"), "fail")
+        except Exception as e:
+            self._set_bridge_status(str(e), "fail")
+
+    def _bridge_register_mcp(self) -> None:
+        try:
+            from maya_agent.bridge.client_registry import (
+                format_registration_report,
+                preview_registration,
+                register_clients,
+            )
+
+            preview = preview_registration()
+            if not preview.get("ok"):
+                self._set_bridge_status(
+                    str((preview.get("launcher") or {}).get("error") or "launcher missing"),
+                    "fail",
+                )
+                return
+            paths = preview.get("paths") or []
+            if not paths:
+                self._set_bridge_status(t("bridge.mcp_register_none"), "info")
+                return
+            answer = QtWidgets.QMessageBox.question(
+                self,
+                t("bridge.title"),
+                t("bridge.mcp_register_confirm", paths="\n".join(paths)),
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No,
+                QtWidgets.QMessageBox.No,
+            )
+            if answer != QtWidgets.QMessageBox.Yes:
+                return
+            result = register_clients()
+            report = format_registration_report(result)
+            wrote = any(r.get("status") == "written" for r in result.get("results") or [])
+            self._set_bridge_status(report, "ok" if wrote else "fail")
         except Exception as e:
             self._set_bridge_status(str(e), "fail")
 

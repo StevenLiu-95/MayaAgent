@@ -1,6 +1,6 @@
 # Maya Agent
 
-**v2.0.0** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **258 个工具 / 21 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
+**v2.0.1** — 面向 **Autodesk Maya 游戏开发管线** 的 AI Agent：用自然语言驱动建模、UV、绑骨蒙皮、动画、材质、灯光与导出。内置 **258 个工具 / 21 个类别**，支持 **15 家**主流大模型（含视觉模型）与云端 AI 3D（Meshy / Tripo / 腾讯混元3D），并可通过 MCP 在 Cursor / VS Code / Claude Desktop 中调用同一套能力。
 
 ## 核心能力
 
@@ -36,7 +36,7 @@
 
 面向最终用户的商业安装包（Inno Setup）：
 
-1. 运行 **`MayaAgent-Setup-2.0.0.exe`**（由 `installer\build.bat` 生成，见 [`installer/README.md`](installer/README.md)）
+1. 运行 **`MayaAgent-Setup-2.0.1.exe`**（由 `installer\build.bat` 生成，见 [`installer/README.md`](installer/README.md)）
 2. 选择安装目录（默认 `%LOCALAPPDATA%\MayaAgent`）与要挂钩的 **Maya 版本**
 3. **完全退出并重启 Maya** → 菜单 **Maya Agent** / 工具架 **MayaAgent**
 
@@ -224,28 +224,20 @@ maya_agent.reload()   # 改代码后重装菜单并打开面板
 ### 步骤
 
 1. **Maya 内启动 MCP**：菜单 **Maya Agent → 启动 MCP**（或「设置」页签中的 MCP Bridge 区块）
-2. **系统 Python 安装 MCP 依赖**（不要用 mayapy）：
-
-```bash
-pip install -r requirements-mcp.txt
-```
-
-3. **复制 MCP 配置**：菜单 **复制 MCP 配置**，粘贴到 Cursor / VS Code 的 `mcp.json`，例如：
+2. **登记或复制配置**：菜单 **登记 MCP 到客户端**（确认后只合并 `maya-agent` 这一条），或 **复制 MCP 配置** 后自行粘贴。不需要系统 Python，也不需要 `pip install`。
+3. 配置里的启动器是安装目录中的 `bin/maya_mcp.exe`。源码安装若还没有这个 exe，则使用本机 Maya 的 `mayapy` 运行 `scripts/maya_mcp.py`。例如：
 
 ```json
 {
   "mcpServers": {
     "maya-agent": {
-      "command": "python",
-      "args": ["D:/path/to/MayaAgent/scripts/maya_mcp.py"]
+      "command": "D:/MayaAgent/bin/maya_mcp.exe"
     }
   }
 }
 ```
 
-将路径改成你的项目根目录；`python` 需能 `import mcp` / `httpx`。
-
-4. 在 IDE 中确认 MCP 已连接，然后：
+4. 在对应客户端重载 MCP 或重启一次，然后：
    - 调用 `mayaagent_status` 检查服务是否在线（含 `tool_count`）
    - **直接调用**任意 Maya 工具（与面板相同的工具名）
    - 或调用 `mayaagent_chat` 走完整 MayaAgent 多轮循环
@@ -286,7 +278,7 @@ MCP 连接时会把与面板相同的系统提示词（`resources/prompts/system
                     │        │                      └─► memory / session sidecar / undo / system_prompt
                     │        └─ 事件字典（text/thinking/tool_*/done/stopped/error）经 Qt Signal 回主线程
                     │
-                    └─ bridge/http_server（127.0.0.1 + token）◄── scripts/maya_mcp.py ◄── Cursor/VS Code
+                    └─ bridge/http_server（127.0.0.1 + token）◄── maya_mcp.exe / mayapy scripts/maya_mcp.py ◄── Cursor/VS Code/Claude/Codex/DSH
 ```
 
 - **Agent 循环**：`MayaAgent.chat()` 是同步生成器状态机，`yield` 事件驱动流式文本、工具轮、进度与结束；工具串行执行，取消为协作式（`threading.Event` + 检查点）。
@@ -335,7 +327,8 @@ MayaAgent/
 │   └── maya_plugin/             # 自动加载插件模板
 ├── rules/                       # 项目级 User Rules（`*.md` / `*.txt`，`_` 开头不注入）
 ├── scripts/
-│   ├── maya_mcp.py              # MCP stdio 代理（系统 Python）
+│   ├── maya_mcp.py              # MCP stdio 代理（标准库；可由 mayapy 或 bin/maya_mcp.exe 启动）
+│   ├── build_mcp_proxy.py       # 构建机用 PyInstaller 生成 bin/maya_mcp.exe
 │   ├── install_engine.py        # 安装器/bat 统一引擎（mayapy 可跑）
 │   ├── install.py               # 挂钩写入 + Install Report
 │   ├── install_deps.py          # mayapy 依赖 / vendor_cache / .vendor/<abi>
@@ -355,7 +348,7 @@ MayaAgent/
 ├── install_dragdrop.mel         # 拖进视口安装
 ├── recover_tools_dragdrop.mel   # 工具注册表异常时急救
 ├── requirements.txt             # Maya 内依赖（httpx / PyYAML / matplotlib）
-├── requirements-mcp.txt         # IDE MCP 代理依赖（系统 Python）
+├── requirements-mcp.txt         # 可选；当前 MCP 代理不再依赖这些包
 ├── vendor_cache/                # 预置离线依赖（构建生成，已 gitignore）
 ├── dist/                        # Setup.exe 输出
 └── .vendor/                     # 运行时 ABI 依赖树（自动生成，已 gitignore）
@@ -395,7 +388,7 @@ MayaAgent/
 | 改代码后界面未更新 | 先关闭面板，再 `maya_agent.reload()` 或菜单「重新加载」 |
 | 测试连接失败 | 核对 API Key、Base URL、网络；通义等接口注意 Max Tokens 上限 |
 | 无法附带/截取图片 | 设置中将「图片输入」设为开启/自动，或换用带 vision 的模型 |
-| MCP 连不上 / unauthorized | 先在 Maya 启动 MCP；重启 MCP 会刷新 token；确认 `pip install -r requirements-mcp.txt` 用的是 mcp.json 里的同一个 Python |
+| MCP 连不上 / unauthorized | 先在 Maya 启动 MCP；客户端配置应指向 `maya_mcp.exe` 或 `mayapy` + `scripts/maya_mcp.py`，不要指向裸 `python`。重启 MCP 会刷新 token，启动器会重新读取 `bridge.json` |
 | 云 3D 任务失败 | 检查密钥、余额与网络；Tripo/混元导入优先 FBX（非 FBX 会自动转换）；混元不支持本地网格直传 |
 | 检查点「回退」按钮灰色 | 该检查点没有场景快照（快照保存失败，或超出 `agent.checkpoint_max` 被清理）；仍可「分支」。回退会替换整个场景并清空 Maya Undo 历史 |
 | 会话没随场景恢复 | 确认场景已保存（sidecar 写在场景同目录），或检查 `agent.auto_save_sessions` 是否开启 |

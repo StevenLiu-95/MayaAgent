@@ -70,7 +70,12 @@ class ChatMessage:
         if self.role == "assistant" and self.tool_calls:
             # Many providers (DeepSeek etc.) prefer null over "" when calling tools
             msg["content"] = self.content if self.content else None
-            msg["tool_calls"] = self.tool_calls
+            msg["tool_calls"] = [
+                {k: v for k, v in tc.items() if k != "thought_signature"}
+                if isinstance(tc, dict) and "thought_signature" in tc
+                else tc
+                for tc in self.tool_calls
+            ]
         elif self.role == "user" and images:
             parts: List[Dict[str, Any]] = []
             text = self.content or ""
@@ -121,6 +126,8 @@ class ToolCall:
     id: str
     name: str
     arguments: str  # JSON string
+    # Gemini 3 functionCall parts require this to be echoed. Other providers leave it empty.
+    thought_signature: str = ""
 
 
 @dataclass

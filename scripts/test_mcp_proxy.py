@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Test MCP proxy client against a fake HTTP bridge (no Maya / no mcp SDK required).
+Test MCP proxy against a fake HTTP bridge (stdlib only, no Maya).
 
-Exercises scripts/maya_mcp.py BridgeClient + meta tool routing via a stdlib
-ThreadingHTTPServer that mimics /v1/health, /v1/tools, /v1/tools/call.
+Exercises scripts/maya_mcp.py BridgeClient, meta tools, and stdio handshake.
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
@@ -26,7 +25,7 @@ if str(SCRIPTS) not in sys.path:
 
 
 def _ok(name: str) -> None:
-    print(f"  OK  {name}")
+    print("  OK  {0}".format(name))
 
 
 TOKEN = "test-token-mcp-proxy"
@@ -35,6 +34,7 @@ FAKE_TOOLS = [
         "name": "get_scene_info",
         "description": "Query scene info",
         "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+        "readonly": True,
     }
 ]
 
@@ -47,7 +47,7 @@ class _FakeBridge(BaseHTTPRequestHandler):
 
     def _auth_ok(self) -> bool:
         auth = self.headers.get("Authorization") or ""
-        return auth == f"Bearer {TOKEN}"
+        return auth == "Bearer {0}".format(TOKEN)
 
     def _send(self, status: int, payload: Dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -110,7 +110,7 @@ class _FakeBridge(BaseHTTPRequestHandler):
                     "ok": True,
                     "name": name,
                     "result": json.dumps(
-                        {"ok": True, "message": f"called {name}", "data": data.get("arguments")}
+                        {"ok": True, "message": "called {0}".format(name), "data": data.get("arguments")}
                     ),
                 },
             )
@@ -149,7 +149,7 @@ def test_bridge_client_against_fake() -> None:
             "host": "127.0.0.1",
             "port": port,
             "token": TOKEN,
-            "base_url": f"http://127.0.0.1:{port}",
+            "base_url": "http://127.0.0.1:{0}".format(port),
         }
         client = mcp_mod.BridgeClient()
         health = client.health()
@@ -173,7 +173,7 @@ def test_bridge_client_against_fake() -> None:
         undo_text = mcp_mod._run_meta("mayaagent_undo", {})
         assert "undone" in undo_text
         tool_text = mcp_mod._run_maya_tool("get_scene_info", {"x": 1})
-        assert "called get_scene_info" in tool_text or '"ok": true' in tool_text.lower() or "ok" in tool_text
+        assert "called get_scene_info" in tool_text or "ok" in tool_text.lower()
     finally:
         mcp_mod.read_discovery = original_read  # type: ignore
         server.shutdown()
@@ -183,58 +183,125 @@ def test_bridge_client_against_fake() -> None:
 
 def test_readonly_hint_mapping() -> None:
     import maya_mcp as mcp_mod
-    from maya_agent.bridge.protocol import tool_spec_to_bridge_dict
-    from maya_agent.llm.base import ToolSpec
-    from mcp.types import Tool, ToolAnnotations
 
     assert mcp_mod.mcp_annotations_payload(True) == {"readOnlyHint": True}
     assert mcp_mod.mcp_annotations_payload(False) == {"readOnlyHint": False}
     assert mcp_mod.read_only_from_bridge_tool({"name": "get_scene_info"}) is False
     assert mcp_mod.read_only_from_bridge_tool({"readonly": True}) is True
+    assert mcp_mod.negotiate_protocol_version("2025-03-26") == "2025-03-26"
+    assert mcp_mod.negotiate_protocol_version("1999-01-01") == "2024-11-05"
 
-    row = tool_spec_to_bridge_dict(
-        ToolSpec(
-            name="get_scene_info",
-            description="query",
-            parameters={"type": "object", "properties": {}},
-            readonly=True,
-        )
+    listed = mcp_mod._tool_dict(
+        "get_scene_info",
+        "query",
+        {"type": "object", "properties": {}},
+        readonly=True,
     )
-    assert row["readonly"] is True
-    openai = ToolSpec(
-        name="create_primitive",
-        description="create",
-        parameters={"type": "object", "properties": {}},
-        readonly=False,
-    ).to_openai()
-    assert "readonly" not in openai["function"]
-
-    tool = Tool(
-        name="get_scene_info",
-        description="query",
-        inputSchema={"type": "object", "properties": {}},
-        annotations=ToolAnnotations(**mcp_mod.mcp_annotations_payload(True)),
-    )
-    dumped = tool.model_dump(exclude_none=True)
-    assert dumped["annotations"]["readOnlyHint"] is True
+    assert listed["annotations"]["readOnlyHint"] is True
     _ok("readonly_hint_mapping")
+
+
+def _rpc(proc: subprocess.Popen, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    assert proc.stdin is not None and proc.stdout is not None
+    line = json.dumps(payload, ensure_ascii=False) + "\n"
+    proc.stdin.write(line.encode("utf-8"))
+    proc.stdin.flush()
+    if "id" not in payload:
+        return None
+    raw = proc.stdout.readline()
+    assert raw, "MCP proxy closed stdout"
+    data = json.loads(raw.decode("utf-8"))
+    assert isinstance(data, dict)
+    return data
+
+
+def test_stdio_handshake_against_fake() -> None:
+    import os
+
+    server, port, _thread = _start_fake()
+    env = os.environ.copy()
+    # Point discovery at a temp bridge.json via APPDATA / XDG.
+    import tempfile
+
+    tmp = tempfile.mkdtemp(prefix="mayaagent_mcp_")
+    disc_dir = Path(tmp) / "MayaAgent"
+    disc_dir.mkdir(parents=True, exist_ok=True)
+    (disc_dir / "bridge.json").write_text(
+        json.dumps(
+            {
+                "host": "127.0.0.1",
+                "port": port,
+                "token": TOKEN,
+                "base_url": "http://127.0.0.1:{0}".format(port),
+            }
+        ),
+        encoding="utf-8",
+    )
+    if os.name == "nt":
+        env["APPDATA"] = tmp
+    else:
+        env["XDG_CONFIG_HOME"] = tmp
+    proc = subprocess.Popen(
+        [sys.executable, str(SCRIPTS / "maya_mcp.py")],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    try:
+        init = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-03-26",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "0"},
+                },
+            },
+        )
+        assert init and init.get("result", {}).get("protocolVersion") == "2025-03-26"
+        assert "FAKE_SYSTEM_PROMPT" in str(init.get("result", {}).get("instructions") or "")
+        _rpc(proc, {"jsonrpc": "2.0", "method": "notifications/initialized"})
+        listed = _rpc(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+        names = [t.get("name") for t in (listed or {}).get("result", {}).get("tools") or []]
+        assert "mayaagent_status" in names
+        assert "get_scene_info" in names
+        assert "mayaagent_chat" not in names
+        called = _rpc(
+            proc,
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "get_scene_info", "arguments": {}},
+            },
+        )
+        text = ""
+        content = ((called or {}).get("result") or {}).get("content") or []
+        if content:
+            text = str(content[0].get("text") or "")
+        assert "called get_scene_info" in text
+    finally:
+        try:
+            if proc.stdin:
+                proc.stdin.close()
+        except Exception:
+            pass
+        proc.kill()
+        proc.wait(timeout=5)
+        server.shutdown()
+        server.server_close()
+    _ok("stdio_handshake_against_fake")
 
 
 def main() -> None:
     print("test_mcp_proxy")
-    try:
-        import mcp.types  # noqa: F401
-    except ImportError:
-        print("  SKIP  mcp not installed (pip install -r requirements-mcp.txt)")
-    else:
-        test_readonly_hint_mapping()
-    # Prefer httpx; BridgeClient requires it
-    try:
-        import httpx  # noqa: F401
-    except ImportError:
-        print("  SKIP  httpx not installed (pip install httpx)")
-        return
+    test_readonly_hint_mapping()
     test_bridge_client_against_fake()
+    test_stdio_handshake_against_fake()
     print("all passed")
 
 
