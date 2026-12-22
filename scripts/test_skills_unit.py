@@ -21,7 +21,10 @@ from maya_agent.core.skills_manager import (
     skill_info_from_dir,
     validate_skill_name,
 )
-from maya_agent.utils.paths import default_agent_skills_root
+from maya_agent.utils.paths import (
+    default_agent_skills_root,
+    set_agent_skills_root_override,
+)
 
 
 class TestSkillNameValidation(unittest.TestCase):
@@ -66,11 +69,10 @@ class TestDiscovery(unittest.TestCase):
     def tearDown(self):
         sm.reload_skills()
         self._tmp.cleanup()
-        # Clear any skills_dir override left in config memory if present
+        set_agent_skills_root_override(None)
         try:
             from maya_agent.utils.config import get_config
 
-            get_config().set("agent.skills_dir", "")
             get_config().set("agent.skills_enabled", True)
         except Exception:
             pass
@@ -96,14 +98,14 @@ class TestDiscovery(unittest.TestCase):
         from maya_agent.utils.config import get_config
 
         cfg = get_config()
-        cfg.set("agent.skills_dir", str(self.root).replace("\\", "/"))
+        set_agent_skills_root_override(self.root)
         cfg.set("agent.skills_enabled", True)
         sm.reload_skills()
 
-    def test_default_path_sibling(self):
+    def test_default_path_project_skill(self):
         p = default_agent_skills_root()
-        self.assertEqual(p.name, "MayaAgentSkills")
-        self.assertEqual(p.parent, ROOT.parent)
+        self.assertEqual(p.name, "Skill")
+        self.assertEqual(p.parent, ROOT)
 
     def test_skip_underscore_draft(self):
         self._write_skill(
@@ -213,28 +215,29 @@ class TestSystemPromptIntegration(unittest.TestCase):
                 "---\n\n# Order\n",
                 encoding="utf-8",
             )
-            cfg.set("agent.skills_dir", str(root).replace("\\", "/"))
-            sm.reload_skills()
-            sm._skills_cache = sm._scan_skills(root)
+            set_agent_skills_root_override(root)
+            try:
+                sm.reload_skills()
+                sm._skills_cache = sm._scan_skills(root)
 
-            # Inject a fake UI rule via user_rules file is heavy; call builders directly.
-            skills = get_skills_catalog_for_prompt()
-            self.assertIn("order-skill", skills)
+                # Inject a fake UI rule via user_rules file is heavy; call builders directly.
+                skills = get_skills_catalog_for_prompt()
+                self.assertIn("order-skill", skills)
 
-            from maya_agent.core.system_prompt import build_system_prompt
+                from maya_agent.core.system_prompt import build_system_prompt
 
-            # build_system_prompt may pull real user rules; just ensure skills section present
-            # and that when both exist skills appear before user_rules marker if rules exist.
-            full = build_system_prompt(mode="agent")
-            self.assertIn("<available_skills>", full)
-            if "<user_rules>" in full:
-                self.assertLess(
-                    full.index("<available_skills>"),
-                    full.index("<user_rules>"),
-                )
-
-        cfg.set("agent.skills_dir", "")
-        sm.reload_skills()
+                # build_system_prompt may pull real user rules; just ensure skills section present
+                # and that when both exist skills appear before user_rules marker if rules exist.
+                full = build_system_prompt(mode="agent")
+                self.assertIn("<available_skills>", full)
+                if "<user_rules>" in full:
+                    self.assertLess(
+                        full.index("<available_skills>"),
+                        full.index("<user_rules>"),
+                    )
+            finally:
+                set_agent_skills_root_override(None)
+                sm.reload_skills()
 
     def test_skills_disabled(self):
         from maya_agent.utils.config import get_config

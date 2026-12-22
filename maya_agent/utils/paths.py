@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Optional, Union
 
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 _PROJECT_ROOT = _PACKAGE_ROOT.parent
+_AGENT_SKILLS_ROOT_OVERRIDE: Optional[Path] = None
 
 
 def package_root() -> Path:
@@ -95,28 +97,31 @@ def agent_temp_subdir(name: str) -> Path:
 
 
 def default_agent_skills_root() -> Path:
-    """Sibling of the MayaAgent project: .../MayaAgentSkills."""
+    """Project-root ``Skill`` folder (sibling of ``rules/``)."""
+    return _PROJECT_ROOT / "Skill"
+
+
+def legacy_user_skills_root() -> Path:
+    """Old default user skills directory next to the project."""
     return _PROJECT_ROOT.parent / "MayaAgentSkills"
+
+
+def set_agent_skills_root_override(path: Optional[Union[str, Path]]) -> None:
+    """Test helper: redirect skill discovery to a temporary directory."""
+    global _AGENT_SKILLS_ROOT_OVERRIDE
+    if path is None or str(path).strip() == "":
+        _AGENT_SKILLS_ROOT_OVERRIDE = None
+        return
+    _AGENT_SKILLS_ROOT_OVERRIDE = Path(path)
 
 
 def agent_skills_root() -> Path:
     """
     Root directory for Agent Skills packages (``*/SKILL.md``).
 
-    Reads ``agent.skills_dir`` from config when set; otherwise
-    ``default_agent_skills_root()``.
+    Built-in and user-added skills both live under ``<project>/Skill``.
     """
-    raw = ""
-    try:
-        from maya_agent.utils.config import get_config
-
-        raw = str(get_config().get("agent.skills_dir") or "").strip()
-    except Exception:
-        raw = ""
-    if raw:
-        path = Path(os.path.expandvars(os.path.expanduser(raw)))
-    else:
-        path = default_agent_skills_root()
+    path = _AGENT_SKILLS_ROOT_OVERRIDE or default_agent_skills_root()
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError:

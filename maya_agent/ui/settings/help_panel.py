@@ -396,7 +396,7 @@ def create_help_panel(parent=None):
             "skills",
             "help.tools.cat.skills",
             "list_skills、read_skill、read_skill_resource（Agent Skills 渐进披露；"
-            "在「扩展」页配置目录）",
+            "Skill 包位于项目根目录 Skill/）",
         ),
     )
     use_zh = str(get_language() or "").startswith("zh")
@@ -419,7 +419,7 @@ def create_help_panel(parent=None):
         "hunyuan": ('hunyuan_text_to_3d_pro / image / multiview, rapid variants, profile templates, texture / reduce_face / part / uv, auto_rig / motions, job wait / convert / download / import_to_maya, test_connection (SecretId/SecretKey; public file_url or upstream JobId)'),
         "scripting": ('execute_python (atomic rollback default), execute_mel, generate_python_snippet'),
         "maya_dev": ('get_maya_dev_env, lookup_cmds_help, search_cmds, lookup_api_help, inspect_node, list_node_types, validate_python, read/write/list/run script files, scaffold_maya_tool, create_shelf_button, list_shelves, list_plugins, load_or_unload_plugin, eval_python_expr'),
-        "skills": ('list_skills, read_skill, read_skill_resource (progressive Agent Skills; configure path on Extensions tab)'),
+        "skills": ('list_skills, read_skill, read_skill_resource (progressive Agent Skills; packages live in project Skill/)'),
     }
     for category, label_key, names_zh in tool_groups:
         label = t(label_key)

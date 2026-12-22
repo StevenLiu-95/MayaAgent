@@ -44,6 +44,7 @@ Source: "{#ProjRoot}\config\*"; DestDir: "{app}\config"; Flags: ignoreversion re
 Source: "{#ProjRoot}\resources\*"; DestDir: "{app}\resources"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ProjRoot}\scripts\*"; DestDir: "{app}\scripts"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ProjRoot}\rules\*"; DestDir: "{app}\rules"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#ProjRoot}\Skill\*"; DestDir: "{app}\Skill"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#ProjRoot}\VERSION"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\requirements.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjRoot}\requirements-mcp.txt"; DestDir: "{app}"; Flags: ignoreversion

@@ -59,9 +59,7 @@ def list_skills(
         message=f"发现 {len(items)} 个 Skill",
         data={
             "skills_dir": skills_manager.skills_root_display(),
-            "bundled_skills_dir": str(skills_manager.bundled_skills_root()).replace(
-                "\\", "/"
-            ),
+            "bundled_skills_dir": skills_manager.skills_root_display(),
             "count": len(items),
             "skills": items,
         },

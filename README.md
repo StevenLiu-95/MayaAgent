@@ -20,7 +20,7 @@
 | **分层工具暴露** | 默认 `agent.tool_exposure=layered`：每轮只把核心工具交给模型（场景查询、`search_tools` / `list_tool_categories` / `activate_tool_pack` / `activate_tools`、Skills、`execute_python` 等）。领域工具靠 `read_skill`（按 Skill 的 `allowed-tools` 或 `metadata.categories` 激活）或 `activate_tool_pack` 在**本轮**打开。设为 `full` 则一次给出当前模式允许的全部工具。工具页签仍浏览完整注册表 |
 | **上下文压缩与环路守卫** | 发给 LLM 时自动压缩较旧的工具结果（会话 sidecar 仍存全文）；同轮只读工具去重、连续相同调用熔断（可在 `agent.context_compress` / `agent.loop_guard` 关闭） |
 | **User Rules** | 「扩展」页写入 `%APPDATA%/MayaAgent/user_rules.json`，或在项目 `rules/*.{md,txt}` 放持久规范（命名/轴向/导出等），自动注入 system prompt；`_` 开头的文件是草稿，不注入；不覆盖 Ask 只读限制与危险确认 |
-| **Agent Skills** | 兼容 [agentskills.io](https://agentskills.io/specification) 的 `SKILL.md` 包。内置 9 个：`procedural-modeling`、`game-asset-uv`、`character-rigging`、`advanced-skeleton`、`data-visualization`、`maya-tool-dev`、`meshy-3d`、`tripo-3d`、`hunyuan-3d`（`resources/skills/`）。`read_skill` 会加载工作流并激活对应工具；用户目录（默认同级 `MayaAgentSkills`）同名包覆盖内置；与 User Rules 独立 |
+| **Agent Skills** | 兼容 [agentskills.io](https://agentskills.io/specification) 的 `SKILL.md` 包。内置 9 个：`procedural-modeling`、`game-asset-uv`、`character-rigging`、`advanced-skeleton`、`data-visualization`、`maya-tool-dev`、`meshy-3d`、`tripo-3d`、`hunyuan-3d`。内置与用户添加的 Skill 都放在项目根目录 `Skill/`（与 `rules/` 同级）。`read_skill` 会加载工作流并激活对应工具；与 User Rules 独立 |
 | **会话随场景** | 多会话管理；自动 sidecar 保存为 `场景文件.mayaagent.json`（与场景同目录，随工程拷贝）；未命名场景暂存临时目录，保存后迁移 |
 | **检查点** | 每轮 AI 回答结束时（自动，或在设置中改为手动）在对话轮次之间添加检查点：保存**场景快照 + 对话位置 + AI 记忆位置**，可命名；**回退**＝恢复场景并回退对话与 AI 记忆（可配置回退前确认），**分支**＝保留当前场景，用检查点之前的对话创建新会话；快照存于 `<临时目录>/checkpoints/`，每会话保留最近 `agent.checkpoint_max` 份 |
 | **安全可逆** | 场景类工具在 Maya 主线程执行（网络/文件类工具不阻塞主线程）；整轮 Undo 块（一轮修改一次 Ctrl+Z 回退，MCP 侧 `mayaagent_undo`）；危险操作确认；本地文件读写白名单；默认不擅自新建或保存场景 |
@@ -140,7 +140,7 @@ maya_agent.reload()   # 改代码后重装菜单并打开面板
 | **模型** | 4 个子页：**LLM**（连接 / 生成 / 行为 / 限制，含测试连接）、**Meshy**、**Tripo**、**混元**（启用开关 + 密钥 + 测试连接/余额） |
 | **设置** | 语言、字体族、整体缩放（75–175%）、临时文件目录、检查点（自动/手动添加、回退前确认）、AdvancedSkeleton 路径与检测、MCP Bridge（开关/端口/确认模式/启停/复制配置） |
 | **工具** | 按类别浏览全部已注册工具（不受分层暴露裁剪）；双击工具名在输入框插入 `@tool:名称` 提及，发送时展开为该工具的说明与分类；下方显示说明与参数 |
-| **扩展** | User Rules + Agent Skills：规则注入开关/编辑；Skills 目录（留空为同级 `MayaAgentSkills`）、列表刷新与打开目录 |
+| **扩展** | User Rules + Agent Skills：规则注入开关/编辑；Skills 固定读取项目根目录 `Skill/`，可刷新列表与打开目录 |
 | **帮助** | 快速上手、对话与模型设置说明、扩展/Skills、MCP 接入、内置工具一览、安全约定、菜单与重载 |
 
 入口：菜单 **Maya Agent → 打开面板**，或工具架 **Agent** 按钮。停靠模式下默认停靠到「属性编辑器」标签组右侧。
@@ -299,7 +299,7 @@ MCP 连接时会把与面板相同的系统提示词（`resources/prompts/system
 | `%APPDATA%/MayaAgent/logs/maya_agent.log` | 运行日志 |
 | `<场景文件>.mayaagent.json` | 会话 sidecar（与场景同目录）；未命名场景暂存临时目录 |
 | `<项目同级>/MayaAgentTempFile/` | 默认临时根目录：对话附图/附件、云 3D 下载、视口截图、未命名会话、检查点场景快照 `checkpoints/*.mb`（设置 `ui.temp_dir` 可改） |
-| `<项目同级>/MayaAgentSkills/` | 用户 Agent Skills 根目录（`*/SKILL.md`）；与内置 `resources/skills/` 合并发现，同名覆盖内置；「扩展」页 `agent.skills_dir` 可改 |
+| `<项目>/Skill/` | Agent Skills 根目录（`*/SKILL.md`）；内置与用户添加的包都从这里发现 |
 | `<项目>/.vendor/cp37\|cp39\|cp311/` | 按 ABI 分目录的依赖兜底（安装器从 `vendor_cache` 拷贝；已 gitignore） |
 | `<项目>/vendor_cache/` | 构建机预置的离线依赖树（打进 Setup；已 gitignore） |
 | `<项目>/dist/` | `MayaAgent-Setup-*.exe` 输出目录 |
@@ -323,9 +323,9 @@ MayaAgent/
 ├── resources/
 │   ├── prompts/                 # 系统提示词（面板与 MCP 共用，`system_zh.md`）
 │   ├── locales/                 # 10 种界面语言
-│   ├── skills/                  # 9 个内置 Agent Skills
 │   └── maya_plugin/             # 自动加载插件模板
 ├── rules/                       # 项目级 User Rules（`*.md` / `*.txt`，`_` 开头不注入）
+├── Skill/                       # Agent Skills（内置与用户添加，`*/SKILL.md`）
 ├── scripts/
 │   ├── maya_mcp.py              # MCP stdio 代理（标准库；可由 mayapy 或 bin/maya_mcp.exe 启动）
 │   ├── build_mcp_proxy.py       # 构建机用 PyInstaller 生成 bin/maya_mcp.exe
@@ -370,7 +370,7 @@ MayaAgent/
 | `python scripts/test_tripo_client_unit.py`、`test_meshy_upload_timeout.py`、`test_meshy_v2_unit.py`、`test_hunyuan_client_unit.py` | 云 3D 客户端离线单测（含 Meshy API v2 请求形态） |
 | `python scripts/test_charts.py`、`test_web_tools.py`、`test_uv_helpers_unit.py`、`test_bind_prematrix_sync.py`、`test_install_chain.py` | 图表、网络工具、UV helper、绑定矩阵、安装链 |
 | `python scripts/test_tool_exposure_unit.py`、`test_agent_mode.py` | 分层工具暴露与 Agent / Ask / Plan 白名单 |
-| `python scripts/test_skills_unit.py`、`test_bundled_skills_unit.py`、`test_user_rules.py` | Skills 发现与覆盖、User Rules 注入 |
+| `python scripts/test_skills_unit.py`、`test_bundled_skills_unit.py`、`test_user_rules.py` | Skills 发现、User Rules 注入 |
 | `python scripts/test_mentions.py`、`test_context_guards.py`、`test_i18n_coverage.py` | `@` 提及展开、上下文压缩与环路守卫、界面文案覆盖 |
 
 ## 故障排查

@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from maya_agent.utils.logger import get_logger
-from maya_agent.utils.paths import agent_skills_root, default_agent_skills_root
+from maya_agent.utils.paths import (
+    agent_skills_root,
+    default_agent_skills_root,
+    legacy_user_skills_root,
+)
 
 log = get_logger("maya_agent.skills")
 
@@ -37,15 +42,15 @@ description: Draft template — directories starting with _ are skipped by disco
 2. 放入 `SKILL.md`，YAML frontmatter 至少包含 `name` 与 `description`
 3. 在「扩展」页点击刷新
 
-内置 Skill 位于插件 `resources/skills/`；用户目录同名包会覆盖内置。
+内置 Skill 与用户添加的 Skill 都放在插件根目录 `Skill/`。
 
 参考规范：https://agentskills.io/specification
 """
 
 
 def bundled_skills_root() -> Path:
-    """Shipped skills under ``<project>/resources/skills``."""
-    return Path(__file__).resolve().parent.parent.parent / "resources" / "skills"
+    """Unified skills root: ``<project>/Skill`` (built-in and user packages)."""
+    return default_agent_skills_root()
 
 
 @dataclass
@@ -303,11 +308,47 @@ def skill_info_from_dir(skill_dir: Path) -> Optional[SkillInfo]:
     )
 
 
+def _migrate_legacy_user_skills(root: Path) -> None:
+    """
+    Copy missing packages from the old sibling ``MayaAgentSkills`` folder.
+
+    Existing names in ``Skill/`` are left unchanged so shipped packages stay intact.
+    """
+    try:
+        if root.resolve() != default_agent_skills_root().resolve():
+            return
+    except OSError:
+        return
+    legacy = legacy_user_skills_root()
+    if not legacy.is_dir():
+        return
+    try:
+        children = list(legacy.iterdir())
+    except OSError as e:
+        log.warning("cannot scan legacy skills dir %s: %s", legacy, e)
+        return
+    for child in children:
+        if not child.is_dir():
+            continue
+        if child.name.startswith("_") or child.name.startswith("."):
+            continue
+        dest = root / child.name
+        if dest.exists():
+            continue
+        if not (child / "SKILL.md").is_file() and not (child / "skill.md").is_file():
+            continue
+        try:
+            shutil.copytree(child, dest)
+            log.info("migrated legacy user skill %s → %s", child.name, dest)
+        except OSError as e:
+            log.warning("failed to migrate legacy skill %s: %s", child.name, e)
+
+
 def _retire_legacy_seeded_uv(root: Path) -> None:
     """
     Older installs auto-seeded ``game-asset-uv`` without metadata.category.
 
-    That user copy would override the richer bundled skill — move it aside once.
+    That copy would hide the richer shipped skill — move it aside once.
     """
     legacy = root / "game-asset-uv"
     if not legacy.is_dir():
@@ -328,9 +369,14 @@ def _retire_legacy_seeded_uv(root: Path) -> None:
 
 
 def ensure_skills_dir() -> Path:
-    """Create user skills root and seed draft ``_example`` if missing."""
+    """Create the unified skills root and seed draft ``_example`` if missing."""
     root = agent_skills_root()
     root.mkdir(parents=True, exist_ok=True)
+
+    try:
+        _migrate_legacy_user_skills(root)
+    except Exception:
+        log.exception("migrate legacy user skills failed")
 
     try:
         _retire_legacy_seeded_uv(root)
@@ -375,22 +421,15 @@ def reload_skills() -> None:
 
 
 def discover_skills(force_reload: bool = False) -> List[SkillInfo]:
-    """
-    Return cached skills: bundled ``resources/skills`` then user root.
-
-    Same-name packages in the user skills directory override bundled ones.
-    """
+    """Return cached skills from the unified ``<project>/Skill`` root."""
     global _skills_cache
     if force_reload or _skills_cache is None:
         try:
             ensure_skills_dir()
         except Exception:
             log.exception("ensure_skills_dir failed")
-        by_name: Dict[str, SkillInfo] = {}
-        for root in (bundled_skills_root(), agent_skills_root()):
-            for info in _scan_skills(root):
-                by_name[info.name] = info
-        _skills_cache = sorted(by_name.values(), key=lambda s: s.name.lower())
+        found = _scan_skills(agent_skills_root())
+        _skills_cache = sorted(found, key=lambda s: s.name.lower())
     return list(_skills_cache or [])
 
 

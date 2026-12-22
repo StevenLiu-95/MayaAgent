@@ -1204,6 +1204,46 @@ QListWidget#skillsList::item:selected QLabel#skillsListBadge {
     color: #d7e6f7;
 }
 
+QPlainTextEdit#skillsPreview,
+QTextBrowser#skillsPreviewHtml {
+    background-color: #22232a;
+    border: 1px solid #3a3b44;
+    border-radius: 6px;
+    padding: 8px 10px;
+    color: #d8d8de;
+    font-size: 12px;
+}
+
+QPlainTextEdit#skillsPreview {
+    font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+}
+
+QPlainTextEdit#skillsPreview QScrollBar,
+QTextBrowser#skillsPreviewHtml QScrollBar {
+    width: 0px;
+    height: 0px;
+    background: transparent;
+}
+
+QPushButton#skillsModeBtn {
+    background-color: #2f3038;
+    border: 1px solid #4a4b55;
+    color: #d0d0d6;
+    min-height: 26px;
+    padding: 0 10px;
+}
+
+QPushButton#skillsModeBtn:hover {
+    background-color: #3a3b44;
+    color: #ffffff;
+}
+
+QPushButton#skillsModeBtn:checked {
+    background-color: #2f3f58;
+    border-color: #5b8fc7;
+    color: #ffffff;
+}
+
 QCheckBox#rulesRowEnableCb {
     background: transparent;
     spacing: 0;

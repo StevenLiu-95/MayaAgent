@@ -12,7 +12,6 @@ from maya_agent.ui.qt_bind import QtCore, QtGui, QtWidgets
 from maya_agent.ui.settings.config_defaults import ConfigDefaults
 from maya_agent.ui.settings.form_helpers import SettingsFormMixin
 from maya_agent.utils.config import get_config
-from maya_agent.utils.paths import default_agent_skills_root
 
 
 class _ElidedLabel(QtWidgets.QLabel):
@@ -150,39 +149,18 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.skills_enabled.setToolTip(t("extensions.skills.enabled_tip"))
         skills_lay.addWidget(self.skills_enabled)
 
-        sform = self._form(skills_lay)
-        path_row = QtWidgets.QWidget()
-        path_lay = QtWidgets.QHBoxLayout(path_row)
-        path_lay.setContentsMargins(0, 0, 0, 0)
-        path_lay.setSpacing(8)
-        self.skills_dir_edit = QtWidgets.QLineEdit()
-        self.skills_dir_edit.setMinimumHeight(30)
-        self.skills_dir_edit.setPlaceholderText(
-            str(default_agent_skills_root()).replace("\\", "/")
-        )
-        self.skills_dir_edit.setToolTip(t("extensions.skills.dir_tip"))
-        self.skills_dir_browse = QtWidgets.QPushButton(t("extensions.skills.browse"))
-        self.skills_dir_browse.setObjectName("secondaryBtn")
-        self.skills_dir_browse.setCursor(QtCore.Qt.PointingHandCursor)
-        self.skills_dir_browse.setMinimumHeight(30)
-        self.skills_dir_browse.setMinimumWidth(72)
-        self.skills_dir_browse.clicked.connect(self._browse_skills_dir)
-        self.skills_dir_open = QtWidgets.QPushButton(t("extensions.skills.open_dir"))
-        self.skills_dir_open.setObjectName("secondaryBtn")
-        self.skills_dir_open.setCursor(QtCore.Qt.PointingHandCursor)
-        self.skills_dir_open.setMinimumHeight(30)
-        self.skills_dir_open.clicked.connect(self._open_skills_dir)
-        path_lay.addWidget(self.skills_dir_edit, 1)
-        path_lay.addWidget(self.skills_dir_browse, 0)
-        path_lay.addWidget(self.skills_dir_open, 0)
-        sform.addRow(self._field_label(t("extensions.skills.dir")), path_row)
-
         list_head = QtWidgets.QHBoxLayout()
         list_head.setContentsMargins(0, 4, 0, 0)
         list_head.setSpacing(8)
         list_label = QtWidgets.QLabel(t("extensions.skills.list"))
         list_label.setObjectName("settingsFieldLabel")
         list_head.addWidget(list_label, 1)
+        self.skills_dir_open = QtWidgets.QPushButton(t("extensions.skills.open_dir"))
+        self.skills_dir_open.setObjectName("secondaryBtn")
+        self.skills_dir_open.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_dir_open.setMinimumHeight(30)
+        self.skills_dir_open.clicked.connect(self._open_skills_dir)
+        list_head.addWidget(self.skills_dir_open, 0)
         self.skills_refresh_btn = QtWidgets.QPushButton(t("extensions.skills.refresh"))
         self.skills_refresh_btn.setObjectName("secondaryBtn")
         self.skills_refresh_btn.setCursor(QtCore.Qt.PointingHandCursor)
@@ -201,6 +179,7 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.skills_list.setSpacing(2)
         self.skills_list.setToolTip(t("extensions.skills.list_tip"))
         self.skills_list.itemDoubleClicked.connect(self._on_skill_double_clicked)
+        self.skills_list.currentItemChanged.connect(self._on_skill_selection_changed)
         self.skills_list.installEventFilter(self)
         skills_lay.addWidget(self.skills_list)
 
@@ -208,6 +187,75 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         self.skills_status.setObjectName("testConnStatus")
         self.skills_status.setWordWrap(True)
         skills_lay.addWidget(self.skills_status)
+
+        preview_head = QtWidgets.QHBoxLayout()
+        preview_head.setContentsMargins(0, 4, 0, 0)
+        preview_head.setSpacing(8)
+        preview_label = QtWidgets.QLabel(t("extensions.skills.preview"))
+        preview_label.setObjectName("settingsFieldLabel")
+        preview_head.addWidget(preview_label, 1)
+        self.skills_mode_md_btn = QtWidgets.QPushButton(t("extensions.skills.mode_markdown"))
+        self.skills_mode_md_btn.setObjectName("skillsModeBtn")
+        self.skills_mode_md_btn.setCheckable(True)
+        self.skills_mode_md_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_mode_md_btn.setMinimumHeight(28)
+        self.skills_mode_md_btn.clicked.connect(
+            lambda: self._set_skill_preview_mode("markdown")
+        )
+        preview_head.addWidget(self.skills_mode_md_btn, 0)
+        self.skills_mode_preview_btn = QtWidgets.QPushButton(
+            t("extensions.skills.mode_preview")
+        )
+        self.skills_mode_preview_btn.setObjectName("skillsModeBtn")
+        self.skills_mode_preview_btn.setCheckable(True)
+        self.skills_mode_preview_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_mode_preview_btn.setMinimumHeight(28)
+        self.skills_mode_preview_btn.clicked.connect(
+            lambda: self._set_skill_preview_mode("preview")
+        )
+        preview_head.addWidget(self.skills_mode_preview_btn, 0)
+        self.skills_save_btn = QtWidgets.QPushButton(t("extensions.skills.save"))
+        self.skills_save_btn.setObjectName("secondaryBtn")
+        self.skills_save_btn.setCursor(QtCore.Qt.PointingHandCursor)
+        self.skills_save_btn.setMinimumHeight(28)
+        self.skills_save_btn.clicked.connect(self._save_skill_markdown)
+        preview_head.addWidget(self.skills_save_btn, 0)
+        skills_lay.addLayout(preview_head)
+
+        self.skills_preview_stack = QtWidgets.QStackedWidget()
+        self.skills_preview_stack.setSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+        )
+        self.skills_preview = QtWidgets.QPlainTextEdit()
+        self.skills_preview.setObjectName("skillsPreview")
+        self.skills_preview.setReadOnly(True)
+        self.skills_preview.setPlaceholderText(t("extensions.skills.preview_empty"))
+        self.skills_preview.setLineWrapMode(QtWidgets.QPlainTextEdit.WidgetWidth)
+        self.skills_preview.textChanged.connect(self._on_skill_markdown_changed)
+        self.skills_preview_view = QtWidgets.QTextBrowser()
+        self.skills_preview_view.setObjectName("skillsPreviewHtml")
+        self.skills_preview_view.setReadOnly(True)
+        self.skills_preview_view.setOpenExternalLinks(True)
+        for editor in (self.skills_preview, self.skills_preview_view):
+            editor.setVerticalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            editor.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+            editor.setSizePolicy(
+                QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Fixed
+            )
+            editor.installEventFilter(self)
+            editor.viewport().installEventFilter(self)
+            editor.document().contentsChanged.connect(self._fit_skill_preview_height)
+        self.skills_preview_stack.addWidget(self.skills_preview)
+        self.skills_preview_stack.addWidget(self.skills_preview_view)
+        skills_lay.addWidget(self.skills_preview_stack)
+        self._fitting_skill_preview = False
+
+        self._skill_md_path = None
+        self._skill_md_saved = ""
+        self._skill_md_dirty = False
+        self._loading_skill_md = False
+        self._skill_preview_mode = "preview"
+        self._set_skill_preview_mode("preview")
 
         root.addWidget(skills)
         self._stretch_end(root)
@@ -252,7 +300,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
         return (
             bool(self.user_rules_enabled.isChecked()),
             bool(self.skills_enabled.isChecked()),
-            self.skills_dir_edit.text().strip().replace("\\", "/"),
         )
 
     def _mark_clean(self) -> None:
@@ -279,7 +326,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
     def _wire_dirty_tracking(self) -> None:
         self.user_rules_enabled.toggled.connect(self._schedule_autosave)
         self.skills_enabled.toggled.connect(self._schedule_autosave)
-        self.skills_dir_edit.textChanged.connect(self._schedule_autosave)
 
     def _load(self) -> None:
         self._suppress_dirty = True
@@ -291,12 +337,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             )
             self.skills_enabled.setChecked(
                 bool(self.cfg.get("agent.skills_enabled", True))
-            )
-            self.skills_dir_edit.setText(
-                str(self.cfg.get("agent.skills_dir") or "").strip()
-            )
-            self.skills_dir_edit.setPlaceholderText(
-                str(default_agent_skills_root()).replace("\\", "/")
             )
             self._rules_reload(select_id=self._current_rule_id)
             self._refresh_skills_list(notify=False)
@@ -314,10 +354,6 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             bool(self.user_rules_enabled.isChecked()),
         )
         self.cfg.set("agent.skills_enabled", bool(self.skills_enabled.isChecked()))
-        self.cfg.set(
-            "agent.skills_dir",
-            self.skills_dir_edit.text().strip().replace("\\", "/"),
-        )
         self.cfg.save_user()
         self._mark_clean()
         skills_manager.reload_skills()
@@ -347,25 +383,13 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             "agent.skills_enabled",
             defaults.get("skills_enabled", True),
         )
-        self.cfg.set("agent.skills_dir", defaults.get("skills_dir", ""))
         self.cfg.save_user()
         skills_manager.reload_skills()
         self._load()
         self._notify_skills_changed()
         self._notify_rules_changed()
 
-    def _browse_skills_dir(self) -> None:
-        start = self.skills_dir_edit.text().strip() or str(default_agent_skills_root())
-        chosen = QtWidgets.QFileDialog.getExistingDirectory(
-            self,
-            t("extensions.skills.dir_pick"),
-            start,
-        )
-        if chosen:
-            self.skills_dir_edit.setText(chosen.replace("\\", "/"))
-
     def _open_skills_dir(self) -> None:
-        # Persist path first so agent_skills_root() sees the current edit.
         if self._snapshot() != self._baseline:
             self._save()
         try:
@@ -454,26 +478,105 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
                 row.setFixedWidth(width)
             item.setSizeHint(QtCore.QSize(width, height))
 
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_skill_preview_height()
+
     def eventFilter(self, obj, event):
         if obj is self.skills_list and event.type() in (
             QtCore.QEvent.Resize,
             QtCore.QEvent.Show,
         ):
             QtCore.QTimer.singleShot(0, self._sync_skill_row_widths)
+        if event.type() == QtCore.QEvent.Wheel and self._is_skill_preview_target(obj):
+            from maya_agent.ui.qt_wheel import redirect_wheel_to_parent_scroll
+
+            if redirect_wheel_to_parent_scroll(self.skills_preview_stack, event):
+                return True
         return super().eventFilter(obj, event)
 
-    def _refresh_skills_list(self, notify: bool = True) -> None:
-        self.skills_list.clear()
+    def _is_skill_preview_target(self, obj) -> bool:
+        editors = (
+            getattr(self, "skills_preview", None),
+            getattr(self, "skills_preview_view", None),
+        )
+        for editor in editors:
+            if editor is None:
+                continue
+            if obj is editor or obj is editor.viewport():
+                return True
+        return False
+
+    def _fit_skill_preview_height(self) -> None:
+        """Grow the preview to the full document so it does not scroll inside."""
+        if getattr(self, "_fitting_skill_preview", False):
+            return
+        stack = getattr(self, "skills_preview_stack", None)
+        if stack is None:
+            return
+        editor = stack.currentWidget()
+        if editor is None:
+            return
+        self._fitting_skill_preview = True
         try:
-            # Persist dirty path so discovery uses the path shown in the UI.
+            width = int(stack.width() or 0)
+            if width < 80:
+                width = max(80, int(self.width() or 0) - 80)
+            frame = int(editor.frameWidth() or 0) * 2
+            doc = editor.document()
+            text_width = max(40, width - frame - 8)
+            doc.setTextWidth(text_width)
+            doc_h = self._editor_document_pixel_height(editor)
+            margins = editor.contentsMargins()
+            height = doc_h + frame + int(margins.top()) + int(margins.bottom()) + 12
+            height = max(48, height)
+            if editor.height() != height:
+                editor.setFixedHeight(height)
+            if stack.height() != height:
+                stack.setFixedHeight(height)
+            bar = editor.verticalScrollBar()
+            if bar is not None:
+                bar.setValue(0)
+        finally:
+            self._fitting_skill_preview = False
+
+    def _editor_document_pixel_height(self, editor) -> int:
+        """Return document height in pixels.
+
+        QPlainTextEdit reports document size in line counts, not pixels.
+        """
+        doc = editor.document()
+        if isinstance(editor, QtWidgets.QPlainTextEdit):
+            layout = doc.documentLayout()
+            height = 0.0
+            block = doc.firstBlock()
+            while block.isValid():
+                try:
+                    height += float(layout.blockBoundingRect(block).height())
+                except Exception:
+                    height += float(editor.fontMetrics().lineSpacing())
+                block = block.next()
+            try:
+                height += float(doc.documentMargin()) * 2.0
+            except Exception:
+                pass
+            return max(1, int(height + 0.5))
+        return max(1, int(doc.size().height()))
+
+    def _refresh_skills_list(self, notify: bool = True) -> None:
+        if not self._confirm_skill_md_leave():
+            return
+        previous = ""
+        current = self.skills_list.currentItem()
+        if current is not None:
+            previous = str(current.data(QtCore.Qt.UserRole) or "")
+        self.skills_list.clear()
+        self._clear_skill_preview()
+        try:
             if self._baseline is not None and self._snapshot() != self._baseline:
                 self.cfg.set(
                     "agent.skills_enabled",
                     bool(self.skills_enabled.isChecked()),
-                )
-                self.cfg.set(
-                    "agent.skills_dir",
-                    self.skills_dir_edit.text().strip().replace("\\", "/"),
                 )
                 self.cfg.save_user()
                 self._mark_clean()
@@ -510,8 +613,273 @@ class ExtensionsPanel(SettingsFormMixin, QtWidgets.QWidget):
             t("extensions.skills.status", count=count, path=root_text),
             "ok" if count else "info",
         )
+        self._restore_skill_selection(previous)
         if notify:
             self._notify_skills_changed()
+
+    def _clear_skill_preview(self) -> None:
+        self._skill_md_path = None
+        self._skill_md_saved = ""
+        self._skill_md_dirty = False
+        self._loading_skill_md = True
+        try:
+            preview = getattr(self, "skills_preview", None)
+            if preview is not None:
+                preview.clear()
+                preview.setPlaceholderText(t("extensions.skills.preview_empty"))
+                preview.setReadOnly(True)
+            view = getattr(self, "skills_preview_view", None)
+            if view is not None:
+                view.clear()
+        finally:
+            self._loading_skill_md = False
+        self._sync_skill_save_btn()
+
+    def _restore_skill_selection(self, previous_name: str) -> None:
+        target_row = -1
+        if previous_name:
+            for i in range(self.skills_list.count()):
+                item = self.skills_list.item(i)
+                if (
+                    item is not None
+                    and str(item.data(QtCore.Qt.UserRole) or "") == previous_name
+                ):
+                    target_row = i
+                    break
+        if target_row < 0 and self.skills_list.count() > 0:
+            target_row = 0
+        if target_row >= 0:
+            self.skills_list.setCurrentRow(target_row)
+        else:
+            self._clear_skill_preview()
+
+    def _on_skill_selection_changed(self, current, previous=None) -> None:
+        current_name = ""
+        if current is not None:
+            current_name = str(current.data(QtCore.Qt.UserRole) or "")
+        loaded_name = ""
+        if self._skill_md_path is not None:
+            loaded_name = self._skill_md_path.parent.name
+        if current_name and current_name == loaded_name and not self._skill_md_dirty:
+            return
+        if self._skill_md_dirty and previous is not None:
+            if not self._confirm_skill_md_leave():
+                self.skills_list.blockSignals(True)
+                self.skills_list.setCurrentItem(previous)
+                self.skills_list.blockSignals(False)
+                return
+        if current is None:
+            self._clear_skill_preview()
+            return
+        self._load_skill_markdown(current)
+
+    def _resolve_skill_md_path(self, item) -> Optional[Path]:
+        if item is None:
+            return None
+        name = str(item.data(QtCore.Qt.UserRole) or "")
+        info = skills_manager.get_skill(name) if name else None
+        if info is not None:
+            return Path(info.skill_md_path)
+        path_text = item.data(QtCore.Qt.UserRole + 1)
+        if path_text:
+            candidate = Path(str(path_text)) / "SKILL.md"
+            if candidate.is_file():
+                return candidate
+            alt = Path(str(path_text)) / "skill.md"
+            if alt.is_file():
+                return alt
+        return None
+
+    def _load_skill_markdown(self, item) -> None:
+        md_path = self._resolve_skill_md_path(item)
+        name = str(item.data(QtCore.Qt.UserRole) or "") if item is not None else ""
+        if md_path is None or not md_path.is_file():
+            self._clear_skill_preview()
+            fail = t("extensions.skills.preview_fail", error=name or "SKILL.md")
+            self.skills_preview.setPlainText(fail)
+            self.skills_preview_view.setPlainText(fail)
+            return
+        try:
+            text = md_path.read_text(encoding="utf-8")
+        except OSError as e:
+            self._clear_skill_preview()
+            fail = t("extensions.skills.preview_fail", error=str(e))
+            self.skills_preview.setPlainText(fail)
+            self.skills_preview_view.setPlainText(fail)
+            return
+        self._skill_md_path = md_path
+        self._skill_md_saved = text
+        self._skill_md_dirty = False
+        self._loading_skill_md = True
+        try:
+            self.skills_preview.setPlainText(text)
+        finally:
+            self._loading_skill_md = False
+        self._render_skill_preview_html(text)
+        self._apply_skill_editor_mode()
+        self._sync_skill_save_btn()
+        self._fit_skill_preview_height()
+
+    def _skill_markdown_text(self) -> str:
+        return self.skills_preview.toPlainText()
+
+    def _on_skill_markdown_changed(self) -> None:
+        if self._loading_skill_md or self._skill_md_path is None:
+            return
+        if self._skill_preview_mode != "markdown":
+            return
+        self._skill_md_dirty = self._skill_markdown_text() != self._skill_md_saved
+        self._sync_skill_save_btn()
+
+    def _set_skill_preview_mode(self, mode: str) -> None:
+        mode = "markdown" if mode == "markdown" else "preview"
+        self._skill_preview_mode = mode
+        self.skills_mode_md_btn.setChecked(mode == "markdown")
+        self.skills_mode_preview_btn.setChecked(mode == "preview")
+        if mode == "preview":
+            self._render_skill_preview_html(self._skill_markdown_text())
+            self.skills_preview_stack.setCurrentWidget(self.skills_preview_view)
+        else:
+            self.skills_preview_stack.setCurrentWidget(self.skills_preview)
+        self._apply_skill_editor_mode()
+        self._sync_skill_save_btn()
+        self._fit_skill_preview_height()
+        QtCore.QTimer.singleShot(0, self._fit_skill_preview_height)
+
+    def _apply_skill_editor_mode(self) -> None:
+        editable = (
+            self._skill_preview_mode == "markdown" and self._skill_md_path is not None
+        )
+        self.skills_preview.setReadOnly(not editable)
+
+    def _sync_skill_save_btn(self) -> None:
+        btn = getattr(self, "skills_save_btn", None)
+        if btn is None:
+            return
+        visible = self._skill_preview_mode == "markdown"
+        btn.setVisible(visible)
+        btn.setEnabled(visible and self._skill_md_dirty and self._skill_md_path is not None)
+
+    def _render_skill_preview_html(self, text: str) -> None:
+        view = getattr(self, "skills_preview_view", None)
+        if view is None:
+            return
+        raw = text or ""
+        if not raw.strip():
+            view.setHtml(
+                '<p style="color:#8a8a93;">'
+                + t("extensions.skills.preview_empty")
+                + "</p>"
+            )
+            self._fit_skill_preview_height()
+            return
+        view.setHtml(self._skill_md_to_preview_html(raw))
+        self._fit_skill_preview_height()
+
+    def _skill_md_to_preview_html(self, text: str) -> str:
+        from maya_agent.ui import chat_format
+
+        try:
+            frontmatter, body = skills_manager.parse_skill_md(text)
+        except ValueError:
+            return chat_format.markdown_to_html(text)
+
+        rows = []
+        for key in (
+            "name",
+            "description",
+            "license",
+            "compatibility",
+            "allowed-tools",
+            "disable-model-invocation",
+        ):
+            if key not in frontmatter or frontmatter.get(key) in (None, ""):
+                continue
+            value = frontmatter.get(key)
+            rows.append((key, value))
+        metadata = frontmatter.get("metadata")
+        if isinstance(metadata, dict):
+            for mk, mv in metadata.items():
+                rows.append((f"metadata.{mk}", mv))
+        elif metadata not in (None, ""):
+            rows.append(("metadata", metadata))
+
+        parts = []
+        if rows:
+            html_rows = []
+            for key, value in rows:
+                if isinstance(value, (list, tuple)):
+                    shown = ", ".join(str(x) for x in value)
+                else:
+                    shown = str(value)
+                html_rows.append(
+                    "<tr>"
+                    f'<td style="padding:4px 10px 4px 0;color:#8a8a93;white-space:nowrap;'
+                    f'vertical-align:top;">{chat_format.escape(str(key))}</td>'
+                    f'<td style="padding:4px 0;color:#e8e8ea;">{chat_format.escape(shown)}</td>'
+                    "</tr>"
+                )
+            parts.append(
+                '<table width="100%" cellspacing="0" cellpadding="0" '
+                'style="margin:0 0 10px 0;">'
+                + "".join(html_rows)
+                + "</table>"
+            )
+        parts.append(chat_format.markdown_to_html(body or ""))
+        return "".join(parts)
+
+    def _confirm_skill_md_leave(self) -> bool:
+        if not self._skill_md_dirty:
+            return True
+        box = QtWidgets.QMessageBox(self)
+        box.setIcon(QtWidgets.QMessageBox.Question)
+        box.setWindowTitle(t("extensions.skills.unsaved_title"))
+        box.setText(t("extensions.skills.unsaved_body"))
+        save_btn = box.addButton(
+            t("extensions.skills.unsaved_save"), QtWidgets.QMessageBox.AcceptRole
+        )
+        discard_btn = box.addButton(
+            t("extensions.skills.unsaved_discard"), QtWidgets.QMessageBox.DestructiveRole
+        )
+        cancel_btn = box.addButton(
+            t("extensions.skills.unsaved_cancel"), QtWidgets.QMessageBox.RejectRole
+        )
+        box.setDefaultButton(save_btn)
+        box.exec_()
+        clicked = box.clickedButton()
+        if clicked is save_btn:
+            return self._save_skill_markdown()
+        if clicked is discard_btn:
+            self._skill_md_dirty = False
+            return True
+        if clicked is cancel_btn:
+            return False
+        return False
+
+    def _save_skill_markdown(self, *_args) -> bool:
+        path = self._skill_md_path
+        if path is None:
+            return False
+        text = self._skill_markdown_text()
+        try:
+            path.write_text(text, encoding="utf-8")
+        except OSError as e:
+            self._set_status(
+                t("extensions.skills.save_fail", error=str(e)),
+                "fail",
+            )
+            return False
+        self._skill_md_saved = text
+        self._skill_md_dirty = False
+        self._sync_skill_save_btn()
+        try:
+            skills_manager.reload_skills()
+        except Exception:
+            pass
+        self._notify_skills_changed()
+        self._set_status(t("extensions.skills.saved", path=str(path).replace("\\", "/")), "ok")
+        self._refresh_skills_list(notify=False)
+        return True
 
     def _on_skill_double_clicked(self, item) -> None:
         if item is None:
